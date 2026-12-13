@@ -5,10 +5,11 @@ import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { gzipSync } from 'node:zlib'
 import { FILES, fixture, git } from '../../specboard/test/fixture.js'
 import { HELP, protophor } from './helpers.js'
 
@@ -49,7 +50,30 @@ test('lib/bookbuild/ is the book build, without its tests, and finds its package
   assert.equal(realpathSync(join(lib, 'node_modules', 'unified')), realpathSync(join(BOOKS, 'unified')))
 })
 
-test('build, site and request run the book build from lib/bookbuild/', { skip, timeout: 180_000 }, (t) => {
+test('a gzipped executable, as a release holds it, is unpacked once into the cache and runs with lib/', { skip, timeout: 120_000 }, (t) => {
+  const { tmp } = fixture(t)
+  // The plugin as a release holds it: lib/ with the executable gzipped.
+  const plugin = join(tmp, 'plugin')
+  mkdirSync(join(plugin, 'bin'), { recursive: true })
+  mkdirSync(join(plugin, 'lib'))
+  copyFileSync(BIN, join(plugin, 'bin', 'protophor'))
+  for (const f of ['bookbuild', 'books', 'specboard']) symlinkSync(join(DIST, 'lib', f), join(plugin, 'lib', f))
+  writeFileSync(join(plugin, 'lib', `${basename(EXE)}.gz`), gzipSync(readFileSync(EXE), { level: 1 }))
+  const env = { ...process.env, XDG_CACHE_HOME: join(tmp, 'cache') }
+  const version = () => execFileSync(join(plugin, 'bin', 'protophor'), ['--version'], { env, encoding: 'utf8' })
+  assert.equal(version(), execFileSync(BIN, ['--version'], { encoding: 'utf8' }))
+  const [key, ...more] = readdirSync(join(tmp, 'cache', 'protophor'))
+  assert.deepEqual(more, [])
+  const cache = join(tmp, 'cache', 'protophor', key)
+  assert.deepEqual(readdirSync(cache).sort(), ['bookbuild', 'books', basename(EXE), 'specboard'])
+  assert.equal(realpathSync(join(cache, 'books')), realpathSync(join(DIST, 'lib', 'books')))
+  // The second run takes the unpacked one.
+  const { mtimeMs } = statSync(join(cache, basename(EXE)))
+  assert.match(version(), /^protophor /)
+  assert.equal(statSync(join(cache, basename(EXE))).mtimeMs, mtimeMs)
+})
+
+test('build, site and request run the book build from lib/bookbuild/',{ skip, timeout: 180_000 }, (t) => {
   const { root, seed } = fixture(t, { files: HELP })
   const build = run(['build'], root)
   assert.equal(build.code, 0, build.err + build.out)

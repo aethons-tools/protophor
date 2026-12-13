@@ -2,8 +2,14 @@
 # protophor: the protophor command (protophor-plugin.md, "The protophor
 # command"). It runs the executable in lib/ beside bin/ for the machine's
 # system and architecture, protophor-<os>-<arch>, as Node names them.
+#
+# A release holds the executable gzipped, protophor-<os>-<arch>.gz, since
+# GitHub takes no file over 100 MB. The first run unpacks it into
+# ~/.cache/protophor/<key>/, beside links to the rest of lib/, so the
+# executable finds lib/ where it is; the plugin's own folder may be read-only.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd -P)
+lib=$(cd "$here/../lib" 2>/dev/null && pwd -P) || lib="$here/../lib"
 case "$(uname -s)" in
   Linux) os=linux ;;
   Darwin) os=darwin ;;
@@ -14,9 +20,30 @@ case "$(uname -m)" in
   aarch64 | arm64) arch=arm64 ;;
   *) arch=$(uname -m) ;;
 esac
-exe="$here/../lib/protophor-$os-$arch"
+name="protophor-$os-$arch"
+exe="$lib/$name"
+if [ ! -x "$exe" ] && [ -f "$exe.gz" ]; then
+  # The key is lib/'s path: a new version of the plugin is a new folder.
+  cache="${XDG_CACHE_HOME:-$HOME/.cache}/protophor/$(printf '%s' "$lib" | cksum | cut -d ' ' -f 1)"
+  if [ ! -x "$cache/$name" ]; then
+    mkdir -p "$(dirname "$cache")"
+    tmp=$(mktemp -d "$cache.XXXXXX")
+    trap 'rm -rf "$tmp"' EXIT
+    for f in "$lib"/*; do
+      case "${f##*/}" in protophor-*) continue ;; esac
+      ln -s "$f" "$tmp/"
+    done
+    gzip -dc "$exe.gz" >"$tmp/$name"
+    chmod 755 "$tmp/$name"
+    # Another run may have unpacked it first: keep that one.
+    [ -x "$cache/$name" ] || { rm -rf "$cache" && mv "$tmp" "$cache"; }
+    rm -rf "$tmp"
+    trap - EXIT
+  fi
+  exe="$cache/$name"
+fi
 if [ ! -x "$exe" ]; then
-  echo "protophor: no executable for $os-$arch in $(cd "$here/.." && pwd -P)/lib" >&2
+  echo "protophor: no executable for $os-$arch in $lib" >&2
   exit 2
 fi
 exec "$exe" "$@"

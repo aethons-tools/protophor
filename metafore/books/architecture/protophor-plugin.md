@@ -65,6 +65,9 @@ It runs `${CLAUDE_PLUGIN_ROOT}/bin/protophor board`.
 `bin/protophor` runs the executable in `lib/` for the machine's architecture.
 The executable is built with Node's single-executable support, as `specboard` is today,
 so a studio needs no `node` or `npm`.
+A release holds it gzipped, as `protophor-<os>-<arch>.gz`, because GitHub takes no file over 100 MB.
+The first run unpacks it into `~/.cache/protophor/`, beside links to the rest of `lib/`,
+since the plugin's own folder may be read-only.
 Every subcommand runs in the repository at the current directory, or at `--root`.
 
 | Command | Does | Today |
@@ -122,11 +125,14 @@ so `page:protophor/metafore-requests` and `page:arch/metafore-requests` can't be
 ## A release
 
 Protophor's release workflow runs when a `v<version>` tag is pushed on `main`.
-It builds `lib/` for each architecture Jam's studio images run on,
-checks it with `protophor --version`,
-and commits `plugin/` with `lib/` to the `plugin` branch,
+It builds `lib/` for each architecture Jam's studio images run on, linux x64 and arm64,
+checks it with `protophor --version` on each,
+and commits `plugin/` with `bin/` and `lib/` to the `plugin` branch,
 tagged `plugin-v<version>`.
-`plugin.json`'s `version` is the tag's version.
+`plugin.json`'s `version` is the tag's version,
+and so is `src/cli/package.json`'s, which `protophor --version` prints:
+the workflow fails when they differ.
+To release, raise both in a pull request, then tag its merge on `main`.
 
 A studio gets the plugin when its image is built ([Model-spec harness layer](https://aethons-tools-jam.pages.dev/architecture/next/usage/jam/model-spec-harness.html)),
 from the `plugin` branch as it is then.

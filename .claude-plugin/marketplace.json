@@ -1,0 +1,20 @@
+{
+  "name": "aethons-tools",
+  "description": "Jam's own plugins: protophor, the books, their requests, and the spec board.",
+  "owner": {
+    "name": "aethons-tools",
+    "url": "https://github.com/aethons-tools"
+  },
+  "plugins": [
+    {
+      "name": "protophor",
+      "description": "Write a repository's books and the requests that change them, with the spec board, and build their sites.",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/aethons-tools/protophor.git",
+        "path": "plugin",
+        "ref": "plugin"
+      }
+    }
+  ]
+}

@@ -1,6 +1,16 @@
 # protophor
 
-Skills for building with the protophor method: the `protophor` Claude Code plugin.
+Skills for building with the protophor method: the `protophor` Claude Code plugin,
+in this repository's `aethons-tools` marketplace.
+
+```sh
+claude plugin marketplace add aethons-tools/protophor
+claude plugin install protophor@aethons-tools
+```
+
+The plugin's skills and `plugin.json` are in `plugin/`.
+A `v<version>` tag on `main` releases it (`.github/workflows/release.yml`):
+it builds the `protophor` command into `plugin/` on the `plugin` branch, which the marketplace installs.
 
 Its architecture book is in `metafore/books/architecture/`: start at its map, `INDEX.md`.
 It is published at https://aethons-tools.github.io/protophor/.

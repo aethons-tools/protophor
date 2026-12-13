@@ -34,6 +34,8 @@ builds the command as the plugin holds it into `dist/`:
 `bin/protophor` runs `lib/protophor-<os>-<arch>`, a Node single executable application,
 which loads its packages and the book build from `lib/`.
 It builds the executable for the machine it runs on, and ends with `bin/protophor --version`.
+A release gzips the executable, as `lib/protophor-<os>-<arch>.gz`, since GitHub takes no file over 100 MB;
+`bin/protophor` unpacks it on its first run into `~/.cache/protophor/`, beside links to the rest of `lib/`.
 `test/dist.test.js` tests what it built; without `dist/` it skips.
 
 ## Modules
@@ -42,6 +44,6 @@ It builds the executable for the machine it runs on, and ends with `bin/protopho
 |--------|--------------|
 | `cli.js` | The subcommands, for both entries. |
 | `protophor.js` | The command from source. |
-| `bin/protophor` | The plugin's `bin/protophor`: runs the executable for the machine. |
+| `bin/protophor` | The plugin's `bin/protophor`: runs the executable for the machine, unpacking a gzipped one first. |
 | `sea/main.js` | The executable's main: restarts itself with the studio's proxy and certificates, runs a `.js` file as `node` would, or the subcommands, with the spec board's client and workers from the executable and the rest from `lib/`. |
 | `sea/build.js` | Installs `lib/`, bundles `sea/main.js` and the spec board's client and workers with esbuild, and makes the executable (postject). |

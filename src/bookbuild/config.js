@@ -6,6 +6,7 @@
 // that hold a book.yml, and the requests the folders under
 // metafore/requests/: the request tooling reads them there, so they aren't
 // settings.
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { parse } from 'yaml'
@@ -13,9 +14,9 @@ import { parse } from 'yaml'
 export const FILE = 'protophor.yml'
 // The file protophor.yml replaces, which a repository that still has one
 // learns is gone.
-const RETIRED_FILE = 'specboard.yml'
+export const RETIRED_FILE = 'specboard.yml'
 
-// DEFAULTS is the config with no file. site.title is null here: load()
+// DEFAULTS is the config with no file. site.title is null here: named()
 // makes it the repository's name.
 export const DEFAULTS = Object.freeze({
   main: 'main',
@@ -127,12 +128,26 @@ function checks (c, bad) {
   return out
 }
 
-// named is cfg with its site's title, the repository's name (root's folder)
-// by default.
+// named is cfg with its site's title, the repository's name by default.
 export function named (cfg, root) {
-  cfg.site.title ??= path.basename(path.resolve(root))
+  cfg.site.title ??= repoName(root)
   return cfg
 }
+
+// repoName is the name of the repository at root: the last part of its
+// origin's URL, without .git, so not the checkout's folder (a Jam studio's
+// is workspace); root's folder's name when it has no origin.
+export function repoName (root) {
+  let url = ''
+  try {
+    url = execFileSync('git', ['-C', root, 'remote', 'get-url', 'origin'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8').trim()
+  } catch {}
+  return url.replace(/\/+$/, '').replace(/\.git$/, '').split(/[/:]/).pop() || path.basename(path.resolve(root))
+}
+
+// retired is the error for a repository whose specboard.yml has no
+// protophor.yml beside it, at where, so its settings aren't lost.
+export const retired = (where = '') => new Error(`${RETIRED_FILE}${where}: protophor.yml replaces it: rename it ${FILE}`)
 
 // load is the config in the working tree at root, or the defaults without
 // a protophor.yml; a specboard.yml without one is an error, so its settings
@@ -143,7 +158,7 @@ export function load (root) {
     text = fs.readFileSync(path.join(root, FILE), 'utf8')
   } catch (err) {
     if (err.code !== 'ENOENT') throw err
-    if (fs.existsSync(path.join(root, RETIRED_FILE))) throw new Error(`${RETIRED_FILE}: protophor.yml replaces it: rename it ${FILE}`)
+    if (fs.existsSync(path.join(root, RETIRED_FILE))) throw retired()
   }
   return named(parseConfig(text), root)
 }

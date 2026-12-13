@@ -1,7 +1,7 @@
 ---
-summary: Mermaid diagrams in the books—`[mermaid,alt="…"]` blocks rendered at build time to SVG image files by the shared standards/extensions/diagrams.js with mmdc and headless Chrome (scripts/manual-browser.sh), cached in src/build/diagrams/, and dropped from the customer manual when internal.
+summary: Mermaid diagrams in the books—`mermaid` fences with `alt="…"` rendered at build time to SVG image files by the book build's src/bookbuild/plugins/diagrams.js with mmdc and headless Chrome (the pinned chrome-headless-shell that protophor's test workflow fetches), cached in src/build/diagrams/, and dropped from the customer manual when internal.
 read_when: You are drawing a diagram in a book, a build fails on a mermaid block, you are bumping mmdc, puppeteer or the pinned Chrome, or a books build can't find a headless Chrome.
-owns: how the books use diagrams.js (from standards/extensions), the mmdc and puppeteer pins and src/.puppeteerrc.cjs, scripts/manual-browser.sh, and the diagram cache (src/build/diagrams)
+owns: how the books use src/bookbuild/plugins/diagrams.js, the mmdc and puppeteer pins and src/.puppeteerrc.cjs, the Chrome pin in protophor's workflows, and the diagram cache (src/build/diagrams)
 prereqs: cove's manual.md for the manual, its builds and marking content internal
 tier: leaf
 updated: 2026-12-13
@@ -37,20 +37,16 @@ and the build logs one warning.
 `src/.puppeteerrc.cjs` keeps `npm ci` from downloading a browser.
 * **Chrome**: `mmdc` runs with `$JAM_BROWSER`,
 else the kit's `/opt/chrome-headless-shell/chrome-headless-shell`.
-Cove's `scripts/manual-browser.sh` runs the shared `standards/scripts/browser.sh`, which prints that path,
-or, on linux64 without either,
-fetches a pinned, sha256-verified chrome-headless-shell (Chrome for Testing) into `build/chrome/` (git-ignored).
-Every build of cove's that renders the books runs it:
-`scripts/manual.sh` (so cove's build and its release),
-`protophor build`, `protophor site`,
-the gate's customer manual,
-and the team site workflow.
-Protophor's own workflows fetch the same pinned Chrome into `/opt/chrome-headless-shell/`.
-Locally a missing Chrome fails the build only when it has a diagram to render.
-Its pin is in that script, in jam-config: bump it with `puppeteer`'s in `src/package.json`.
+A missing Chrome fails the build only when it has a diagram to render.
+Protophor's test workflow, `.github/workflows/test.yml`, fetches a pinned, sha256-verified chrome-headless-shell (Chrome for Testing)
+into `/opt/chrome-headless-shell/`:
+its `headless Chrome` step's `VERSION` and `SHA256` are the pin; bump them with `puppeteer`'s in `src/package.json`.
+The site workflow, `.github/workflows/site.yml`, fetches none, as protophor's book has no diagram yet:
+the book's first diagram adds the same step to it.
+A repository that builds its books with a pinned copy of `src/` fetches its own Chrome, as cove's `scripts/manual-browser.sh` does.
 * **Cache**: renders are kept in `src/build/diagrams/` (git-ignored),
 keyed by the source and `mmdc`'s version,
 so an unchanged diagram never starts Chrome.
 No rendered diagram is committed: the source in the page is the only copy.
 * **Tests**: the book build's tests (`src/bookbuild/test/diagrams.test.js`) render diagrams with a stub `mmdc`;
-the gate's customer manual build renders the manual's diagrams with the real one.
+the spec board's `site` test (`src/specboard/test/cli.test.js`) renders them with the real one, in the test workflow.

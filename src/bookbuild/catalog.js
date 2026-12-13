@@ -10,6 +10,9 @@ import { headings, parsePage, text, walk } from './lib/tree.js'
 
 // A file of the book that the site publishes is in a folder of one of these names.
 const FILE_FOLDERS = /(^|\/)(images|attachments)\//
+// A book.yml's label: empty, or a prefix ending in / with nothing that a
+// district's glob reads as a pattern (metafore-map.md, "Globs").
+const LABEL = /^(?:[^\s*?[\\]+\/)?$/
 // The Changes page, which the site step places (book-build.md, "The catalog").
 const CHANGES = 'changes.md'
 
@@ -18,7 +21,7 @@ const CHANGES = 'changes.md'
 //    pages: Map<path, {text, front, id, title}>,
 //    files: Map<path, {read(): Buffer}>,
 //    nav: [{file, area, items: [{title, path?, url?, items}]}],
-//    messages: [{level, file, line, message}]}
+//    messages: [{level, code?, file, line, message}]}
 // with paths relative to dir, `/`-separated. It throws when it can't read the
 // book; the error has `missing` when the book isn't there (dir has no
 // book.yml, or there is no ref), not when it is there but can't be read.
@@ -41,8 +44,8 @@ export function catalog (dir, { ref } = {}) {
   for (const field of ['name', 'title']) {
     if (typeof book[field] !== 'string') messages.push({ level: 'error', file: 'book.yml', line: 1, message: `book.yml has no ${field}` })
   }
-  if (typeof book.label !== 'string' || /\s/.test(book.label)) {
-    messages.push({ level: 'error', file: 'book.yml', line: 1, message: 'book.yml\'s label is not a prefix of labels, such as arch/' })
+  if (typeof book.label !== 'string' || !LABEL.test(book.label)) {
+    messages.push({ level: 'error', code: 'bad-label', file: 'book.yml', line: 1, message: 'book.yml\'s label is not a prefix of labels, ending in / with no space, *, ?, [ or \\, such as arch/' })
     book.label = ''
   }
   const pages = new Map()

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { auditArgs, command } from '../src/check.js'
 import { DEFAULTS, atMain, branchOf, load, parseConfig } from '../src/config.js'
 import * as requests from '../src/requests.js'
-import { fixture, git } from './fixture.js'
+import { FILES, fixture, git } from './fixture.js'
 
 test('the spec board reads protophor.yml as the book build does: the defaults without one', async (t) => {
   const { root } = fixture(t)
@@ -35,4 +35,26 @@ test('a request reads protophor.yml from main when it opens: its own change appl
   // A protophor.yml with a key it no longer reads stops the request.
   const { root: old } = fixture(t, { yml: 'goal: goal\n' })
   await assert.rejects(requests.create(old, { id: 'COV-11', title: 'x', changelog: 'y' }), /protophor\.yml: goal: the spec board no longer reads it/)
+})
+
+test('a request on a main with a specboard.yml and no protophor.yml stops, so its settings aren\'t lost', async (t) => {
+  const { root } = fixture(t, { files: { ...FILES, 'specboard.yml': 'request_branch: spec/{id}\n' } })
+  git(root, 'fetch', '--quiet', 'origin')
+  await assert.rejects(atMain(root, 'main'), /specboard\.yml on main: protophor\.yml replaces it: rename it protophor\.yml/)
+  // Main's file counts, not the checkout's.
+  rmSync(join(root, 'specboard.yml'))
+  await assert.rejects(requests.create(root, { id: 'COV-12', title: 'x', changelog: 'y' }), /specboard\.yml on main: protophor\.yml replaces it/)
+  // Beside a protophor.yml, specboard.yml is ignored.
+  const { root: both } = fixture(t, { files: { ...FILES, 'specboard.yml': 'main: trunk\n' }, yml: 'request_branch: spec/{id}\n' })
+  git(both, 'fetch', '--quiet', 'origin')
+  assert.equal((await atMain(both, 'main')).request_branch, 'spec/{id}')
+})
+
+test('the team site\'s title is the repository\'s name, from origin\'s URL, not the checkout\'s folder', async (t) => {
+  const { tmp, origin } = fixture(t)
+  const elsewhere = join(tmp, 'workspace')
+  git(tmp, 'clone', '--quiet', origin, elsewhere)
+  assert.equal((await load(elsewhere)).site.title, 'cove')
+  git(elsewhere, 'fetch', '--quiet', 'origin')
+  assert.equal((await atMain(elsewhere, 'main')).site.title, 'cove')
 })

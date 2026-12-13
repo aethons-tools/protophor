@@ -165,6 +165,16 @@ describe('check: the map', () => {
     assert.deepEqual(codes(root).map((c) => c[3]), ['no district covers help/projects/agent-context'])
   })
 
+  test('a book.yml label that isn\'t one fails the check, at its book.yml, beside the findings on the labels it leaves', () => {
+    const root = repo({ 'metafore/books/architecture/book.yml': 'name: architecture\ntitle: Architecture\nlabel: arch\n' })
+    const found = check(root).filter((f) => f.code === 'bad-label' || f.code === 'map-uncovered-page').map((f) => [f.level, f.code, f.file])
+    assert.deepEqual(found, [
+      ['error', 'bad-label', 'metafore/books/architecture/book.yml'],
+      ['info', 'map-uncovered-page', 'metafore/books/architecture/usage/jam/projects.md'],
+      ['info', 'map-uncovered-page', 'metafore/books/help/projects/agent-context.md']
+    ])
+  })
+
   test('a map error fails the check', () => {
     const root = repo({ 'metafore/map.yml': 'title: T\ndistricts:\n  - {id: a, name: A, at: [0, 0], size: [1, 1]}\nlinks: [[a, b]]\n' })
     assert.deepEqual(codes(root).filter((c) => c[0] === 'error').map((c) => c.slice(0, 3)), [['error', 'bad-map', 'metafore/map.yml']])

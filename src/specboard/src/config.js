@@ -6,7 +6,7 @@
 // in the request's record), so a request that changes protophor.yml changes
 // it for later requests only. The branch that is main comes from the file in
 // the root's own checkout.
-import { DEFAULTS, FILE, load as loadSync, named, parseConfig } from '../../bookbuild/config.js'
+import { DEFAULTS, FILE, RETIRED_FILE, load as loadSync, named, parseConfig, retired } from '../../bookbuild/config.js'
 import { git } from './git.js'
 
 export { DEFAULTS, FILE, parseConfig }
@@ -26,15 +26,19 @@ export async function load (root) {
 }
 
 // atMain is the config on origin's main branch (fetched), or the defaults
-// when main has no protophor.yml.
+// when main has no protophor.yml; a specboard.yml without one is an error,
+// as load's is.
 export async function atMain (root, main) {
   const ref = `refs/remotes/origin/${main}`
   let text = null
+  let files
   try {
-    if ((await git(root, 'ls-tree', '--name-only', ref, '--', FILE)) !== '') text = await git(root, 'show', `${ref}:${FILE}`)
+    files = (await git(root, 'ls-tree', '--name-only', ref, '--', FILE, RETIRED_FILE)).split('\n')
+    if (files.includes(FILE)) text = await git(root, 'show', `${ref}:${FILE}`)
   } catch (err) {
     throw new Error(`reading ${FILE} from origin/${main}: ${err.message}`)
   }
+  if (text == null && files.includes(RETIRED_FILE)) throw retired(` on ${main}`)
   return named(parseConfig(text, `${FILE} on ${main}`), root)
 }
 

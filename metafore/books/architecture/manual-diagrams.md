@@ -1,0 +1,56 @@
+---
+summary: Mermaid diagrams in the books—`[mermaid,alt="…"]` blocks rendered at build time to SVG image files by the shared standards/extensions/diagrams.js with mmdc and headless Chrome (scripts/manual-browser.sh), cached in src/build/diagrams/, and dropped from the customer manual when internal.
+read_when: You are drawing a diagram in a book, a build fails on a mermaid block, you are bumping mmdc, puppeteer or the pinned Chrome, or a books build can't find a headless Chrome.
+owns: how the books use diagrams.js (from standards/extensions), the mmdc and puppeteer pins and src/.puppeteerrc.cjs, scripts/manual-browser.sh, and the diagram cache (src/build/diagrams)
+prereqs: cove's manual.md for the manual, its builds and marking content internal
+tier: leaf
+updated: 2026-12-13
+---
+# Diagrams in the books
+
+A diagram in any book is Mermaid source in its page.
+The build renders it to an SVG image file,
+so the page never carries inline SVG:
+Jam's content security policy for `/app/manual/` blocks inline styles,
+and Mermaid styles its SVG with one.
+
+````markdown
+```mermaid alt="A pull request passes the gate, then the review, then merges"
+graph LR
+  PR --> gate --> review --> merge
+```
+````
+
+* **`alt` is required.**
+It becomes the image's alt text and the SVG's `<title>`.
+A diagram inside a `:::internal` container is an internal diagram.
+* **Failures fail the build**,
+naming the page and the line of the fence:
+a fence with no `alt`,
+and a diagram that `mmdc` can't render (its error follows).
+* **How**: the book build's `diagrams.js` plugin ([](book-build.md)), in every build, the customer one too.
+It runs `mmdc` (`@mermaid-js/mermaid-cli`, pinned with `puppeteer` in `src/package.json`)
+and adds the SVG beside the page as the image `_diagrams/<hash>.svg`.
+With no headless Chrome and the option `missing_browser: note`, as the spec board sets it,
+each diagram shows its source with the note `Diagram not drawn: no headless Chrome`,
+and the build logs one warning.
+`src/.puppeteerrc.cjs` keeps `npm ci` from downloading a browser.
+* **Chrome**: `mmdc` runs with `$JAM_BROWSER`,
+else the kit's `/opt/chrome-headless-shell/chrome-headless-shell`.
+Cove's `scripts/manual-browser.sh` runs the shared `standards/scripts/browser.sh`, which prints that path,
+or, on linux64 without either,
+fetches a pinned, sha256-verified chrome-headless-shell (Chrome for Testing) into `build/chrome/` (git-ignored).
+Every build of cove's that renders the books runs it:
+`scripts/manual.sh` (so cove's build and its release),
+`protophor build`, `protophor site`,
+the gate's customer manual,
+and the team site workflow.
+Protophor's own workflows fetch the same pinned Chrome into `/opt/chrome-headless-shell/`.
+Locally a missing Chrome fails the build only when it has a diagram to render.
+Its pin is in that script, in jam-config: bump it with `puppeteer`'s in `src/package.json`.
+* **Cache**: renders are kept in `src/build/diagrams/` (git-ignored),
+keyed by the source and `mmdc`'s version,
+so an unchanged diagram never starts Chrome.
+No rendered diagram is committed: the source in the page is the only copy.
+* **Tests**: the book build's tests (`src/bookbuild/test/diagrams.test.js`) render diagrams with a stub `mmdc`;
+the gate's customer manual build renders the manual's diagrams with the real one.

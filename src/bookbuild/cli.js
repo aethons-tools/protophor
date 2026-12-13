@@ -33,9 +33,10 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { load } from './config.js'
+import { OPTIONS, USAGE } from './options.js'
 import { site } from './site.js'
 
-const usage = 'usage: cli.js --out <dir> [--customer] [--base <path>] [--strict] [--unmarked show] [--requests <id,…|all>] [--root <repo>] [--tree <version>] [--branch <branch>=<version>...] [<book>...]'
+const usage = `usage: cli.js ${USAGE}`
 
 function fail (message) {
   console.error(`bookbuild: ${message}`)
@@ -46,17 +47,7 @@ let values, positionals
 try {
   ({ values, positionals } = parseArgs({
     allowPositionals: true,
-    options: {
-      out: { type: 'string' },
-      customer: { type: 'boolean' },
-      base: { type: 'string' },
-      strict: { type: 'boolean' },
-      unmarked: { type: 'string' },
-      requests: { type: 'string' },
-      root: { type: 'string' },
-      tree: { type: 'string' },
-      branch: { type: 'string', multiple: true }
-    }
+    options: OPTIONS
   }))
 } catch (err) {
   fail(`${err.message}\n${usage}`)

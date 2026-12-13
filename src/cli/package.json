@@ -1,0 +1,17 @@
+{
+  "name": "protophor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The protophor command: the book build, the request commands and the spec board as one command; see metafore/books/architecture/protophor-plugin.md. Its version is the plugin's.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "postject": "1.0.0-alpha.6"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

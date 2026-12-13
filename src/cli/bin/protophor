@@ -1,0 +1,22 @@
+#!/bin/sh
+# protophor: the protophor command (protophor-plugin.md, "The protophor
+# command"). It runs the executable in lib/ beside bin/ for the machine's
+# system and architecture, protophor-<os>-<arch>, as Node names them.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd -P)
+case "$(uname -s)" in
+  Linux) os=linux ;;
+  Darwin) os=darwin ;;
+  *) os=$(uname -s) ;;
+esac
+case "$(uname -m)" in
+  x86_64 | amd64) arch=x64 ;;
+  aarch64 | arm64) arch=arm64 ;;
+  *) arch=$(uname -m) ;;
+esac
+exe="$here/../lib/protophor-$os-$arch"
+if [ ! -x "$exe" ]; then
+  echo "protophor: no executable for $os-$arch in $(cd "$here/.." && pwd -P)/lib" >&2
+  exit 2
+fi
+exec "$exe" "$@"

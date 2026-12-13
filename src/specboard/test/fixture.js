@@ -1,7 +1,7 @@
 // fixture makes a repository like cove's: a bare origin whose main branch
 // holds two small books in metafore/books/ and a request, COV-1, in
 // metafore/requests/, and a clone of it, the root the whiteboard runs in.
-// Options name other files on main, and a specboard.yml.
+// Options name other files on main, and a protophor.yml.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -57,7 +57,7 @@ export function fixture (t, { main = 'main', files = FILES, yml = null } = {}) {
   git(tmp, 'init', '--quiet', '--bare', '-b', main, origin)
   git(tmp, 'init', '--quiet', '-b', main, seed)
   writeFileSync(join(seed, 'README'), 'cove\n')
-  if (yml != null) writeFileSync(join(seed, 'specboard.yml'), yml)
+  if (yml != null) writeFileSync(join(seed, 'protophor.yml'), yml)
   for (const [file, text] of Object.entries(files)) {
     mkdirSync(dirname(join(seed, file)), { recursive: true })
     writeFileSync(join(seed, file), text)

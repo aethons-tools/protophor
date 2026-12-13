@@ -1,5 +1,5 @@
 // Requests: the whiteboard works on one request per branch, its
-// request_branch (specboard.yml's; manual/request-<id> by default), in a git
+// request_branch (protophor.yml's; manual/request-<id> by default), in a git
 // worktree under .specboard/worktrees/<id>/ (manual-specboard.md,
 // "Requests"). A request is metafore/requests/<id>/ (metafore-requests.md):
 // its request.yml holds its title and changelog line. A request's record
@@ -34,7 +34,7 @@ export async function newRequest ({ title, changelog }) {
   return (await bookbuild()).edit.newRequest({ title, changelog })
 }
 
-// fetchMain fetches origin's main, as the root's specboard.yml names it, and
+// fetchMain fetches origin's main, as the root's protophor.yml names it, and
 // returns the config on it (each request reads its config from main).
 async function fetchMain (root) {
   const { main } = await config.load(root)

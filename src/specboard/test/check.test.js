@@ -223,15 +223,12 @@ test('placer: a line of a page applied goes to its slot\'s line or its page\'s o
   assert.deepEqual(place('architecture/INDEX.md', 3), { file: 'metafore/books/architecture/INDEX.md', line: 3, page: 'metafore/books/architecture/INDEX.md', place: 'p:22' })
 })
 
-test('Check skips Vale and the audit when checks names neither; the audit is off by default', async (t) => {
-  for (const yml of ['checks: {}\n', 'checks:\n  vale: ""\n']) {
+test('Check skips Vale and the audit when checks names neither, and by default', async (t) => {
+  for (const yml of ['checks: {}\n', 'checks:\n  vale: ""\n', '', null]) {
     const { root, exec, calls } = await checked(t, { yml })
     await check({ root, id: 'COV-1', exec, build: ['/build', 'build'] })
     assert.deepEqual(calls.map((c) => c.cmd), ['/build'], yml)
   }
-  const { root, exec, calls } = await checked(t, { yml: '' })
-  await check({ root, id: 'COV-1', exec, build: ['/build', 'build'] })
-  assert.deepEqual(calls.map((c) => c.cmd).sort(), ['/build', join(requests.worktree(root, 'COV-1'), 'scripts/vale.sh')])
 })
 
 test('the check route runs Check and keeps its last result', async (t) => {

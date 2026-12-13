@@ -81,14 +81,30 @@ test('site writes the books from release and main: the team site, and the custom
   assert.deepEqual(catalog.books.find((b) => b.name === 'architecture').versions.map((v) => v.name), ['released', 'next'])
   assert.match(readFileSync(join(out, 'architecture/released/INDEX.html'), 'utf8'), /Released\./)
   assert.match(readFileSync(join(out, 'architecture/next/INDEX.html'), 'utf8'), /The working tree\./)
-
+  // With no protophor.yml, the team site's title is the repository's name,
+  // and there is no customer site.
+  assert.match(readFileSync(join(out, 'architecture/next/INDEX.html'), 'utf8'), /<a class="brand" href="\.\.\/\.\.\/index\.html">cove<\/a>/)
   const customerOut = join(tmp, 'customer')
+  const no = specboard(['site', '--root', root, '--customer', '--out', customerOut], { cwd: tmp })
+  assert.equal(no.code, 2)
+  assert.match(no.err, /protophor\.yml has no site\.customer/)
+
+  // protophor.yml's site: the team site's title, and the customer site's
+  // book, from release, its base and its link back.
+  writeFileSync(join(root, 'protophor.yml'), 'site:\n  title: Jam books\n  customer: {book: help, base: /app/manual, back: {text: Back to Jam, href: /app/}}\n')
+  assert.equal(specboard(['site', '--root', root, '--out', out], { cwd: tmp }).code, 0)
+  assert.match(readFileSync(join(out, 'architecture/next/INDEX.html'), 'utf8'), />Jam books<\/a>/)
   const customer = specboard(['site', '--root', root, '--customer', '--out', customerOut], { cwd: tmp })
   assert.equal(customer.code, 0, customer.err + customer.out)
-  assert.deepEqual(JSON.parse(readFileSync(join(customerOut, 'catalog.json'), 'utf8')).books[0].versions, [{ name: 'released', prerelease: false }])
+  assert.match(customer.out, /wrote the customer site of metafore\/books\/help \(released\)/)
+  assert.deepEqual(JSON.parse(readFileSync(join(customerOut, 'catalog.json'), 'utf8')).books, [{ name: 'jam', title: 'Jam manual', versions: [{ name: 'released', prerelease: false }] }])
+  const page = readFileSync(join(customerOut, 'jam/released/index.html'), 'utf8')
+  assert.match(page, />Jam manual<\/a>/)
+  assert.match(page, /<a href="\/app\/">Back to Jam<\/a>/)
+  assert.match(readFileSync(join(customerOut, '404.html'), 'utf8'), /href="\/app\/manual\/"/)
 
-  // The branches are specboard.yml's.
-  writeFileSync(join(root, 'specboard.yml'), 'release: shipped\nchecks: {}\n')
+  // The branches are protophor.yml's.
+  writeFileSync(join(root, 'protophor.yml'), 'release: shipped\nsite: {customer: {book: help}}\nchecks: {}\n')
   const none = specboard(['site', '--root', root, '--customer', '--out', join(tmp, 'none')], { cwd: tmp })
   assert.equal(none.code, 2)
   assert.match(none.err, /no branch shipped, nor origin\/shipped/)

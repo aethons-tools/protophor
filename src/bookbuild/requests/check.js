@@ -77,7 +77,7 @@ function bookPages (root) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
     if (!e.isDirectory() || !fs.existsSync(path.join(dir, e.name, 'book.yml'))) continue
     const c = catalog(path.join(dir, e.name))
-    for (const [p, page] of c.pages) pages.push({ file: `${BOOKS}/${e.name}/${p}`, label: pageLabel(c.book.name, page.id) })
+    for (const [p, page] of c.pages) pages.push({ file: `${BOOKS}/${e.name}/${p}`, label: pageLabel(c.book.label, page.id) })
   }
   return pages
 }

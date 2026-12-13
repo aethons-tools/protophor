@@ -6,13 +6,13 @@
 //     the request, and any error;
 //   - the book build of the books with the request and its `after` applied
 //     (`specboard build --requests <id> --json`, below);
-//   - checks.vale (`just vale`'s scripts/vale.sh by default) on the
+//   - checks.vale, when protophor.yml sets one, on the
 //     request's text: each page it changes, applied, and each page it adds,
 //     written to a temporary folder in its book, as Vale skips
 //     metafore/requests/;
 //   - the docs audit (the docs-audit skill's docs_audit.py) on checks.audit's
-//     path, when specboard.yml sets one, Vale's folder left out.
-// The names are the request's config (config.js); the defaults are cove's.
+//     path, when protophor.yml sets one, Vale's folder left out.
+// The names are the request's config (config.js).
 // The request tooling reads the worktree's files, uncommitted edits
 // included. A line of a page with the requests applied goes to the line it
 // came from (placer): in a slot's text, the slot's line in its request.yml,

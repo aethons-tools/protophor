@@ -30,7 +30,6 @@ const UI = fileURLToPath(new URL('ui/', import.meta.url))
 const CHANGES = 'changes.md'
 const REQUESTS_PAGE = 'requests.md'
 const LABELS = { released: 'Released', next: 'Next', goal: 'Goal' }
-const TITLES = { team: 'Jam books', customer: 'Jam manual' }
 
 // site writes the site into options.out and returns {messages: [{level, file,
 // line, message, book?, version?}], errors}: the site failed when errors > 0.
@@ -42,9 +41,11 @@ const TITLES = { team: 'Jam books', customer: 'Jam manual' }
 //     `released`. A book's versions are listed in this order.
 //   build: 'team' (default) or 'customer'
 //   out: the folder to write the site into
-//   title: the site's title (default "Jam books", or "Jam manual" for customer)
+//   title: the site's title (default: the first book's title), as
+//     protophor.yml's site.title gives the team site's (config.js)
 //   base: the site's path on its host, for 404.html (default '/')
-//   jam: the Jam app's path, which the customer layout links back to (default '/app/')
+//   back: {text, href}, the link at the top of each customer page, as
+//     protophor.yml's site.customer.back gives it (default: none)
 //   diagrams: render()'s diagrams option
 //   unmarked: how Goal shows a difference from Next with no change mark:
 //     'error' (default) or 'show', as Not marked (changes.js); a Goal built
@@ -74,7 +75,6 @@ async function writeSite (options, temps) {
   if (build !== 'team' && build !== 'customer') throw new Error(`site: build must be team or customer, not ${build}`)
   const out = options.out
   const layout = (options.layouts ?? { team: teamLayout, customer: customerLayout })[build]
-  const siteInfo = { title: options.title ?? TITLES[build], jam: options.jam ?? '/app/' }
   const base = options.base ?? '/'
   const messages = []
   const written = new Map() // site path: HTML
@@ -84,6 +84,7 @@ async function writeSite (options, temps) {
 
   const overlays = options.requests && { ids: options.requests, temps, done: new Map() }
   const books = readBooks(options.books, messages, overlays)
+  const siteInfo = { title: options.title ?? books[0]?.title ?? 'Books', back: options.back ?? null }
   if (overlays && !overlays.done.size) messages.push({ level: 'warning', file: REQUESTS, line: 1, message: 'no version is the working tree: no requests applied' })
   const names = new Set()
   for (const b of books) {
@@ -106,7 +107,7 @@ async function writeSite (options, temps) {
         if (build === 'customer') messages.push(...changesLinks(v.catalog, p).map((m) => ({ ...m, book: b.name, version: v.name })))
         for (const f of r.files) v.files.add(f)
         v.rendered.set(p, r)
-        pages.push({ book: b.name, version: v.name, path: p, label: pageLabel(b.name, v.catalog.pages.get(p).id), title: r.title, url: `/${b.name}/${v.name}/${html(p)}` })
+        pages.push({ book: b.name, version: v.name, path: p, label: pageLabel(v.catalog.book.label, v.catalog.pages.get(p).id), title: r.title, url: `/${b.name}/${v.name}/${html(p)}` })
       }
     }
   }

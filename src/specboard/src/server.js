@@ -47,7 +47,7 @@ export function fileIn (wt, id, file) {
 // (bin/specboard's are in the executable); `mmdc` is another mmdc for the
 // preview's diagrams; checkpoints overrides the checkpoints module's timing
 // (tests); `options` holds other modules' own, by module name (cosync:
-// {delay, idle}). app.config is the root's specboard.yml (config.js); a
+// {delay, idle}). app.config is the root's protophor.yml (config.js); a
 // request's own is requests.configOf.
 export async function createApp ({ root, session = 'session', log = console.warn, bundle = bundleClient, client = readClient, mmdc = null, checkpoints: checkpointTiming = {}, options = {} }) {
   const routes = []

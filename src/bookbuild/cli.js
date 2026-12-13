@@ -6,10 +6,13 @@
 // workflow.
 //
 //   node bookbuild/cli.js --out <dir> [--customer] [--base <path>] [--strict]
-//     [--unmarked show] [--requests <id,…|all>] [--root <repo>] [--tree <version>] [--branch <branch>=<version>...] <book>...
+//     [--unmarked show] [--requests <id,…|all>] [--root <repo>] [--tree <version>] [--branch <branch>=<version>...] [<book>...]
 //
 // Each <book> is a folder in the repository at --root (default: the git
-// repository of the current directory). --tree builds the working tree as
+// repository of the current directory). The repository's protophor.yml
+// (config.js) gives the team site's title, and the customer site's book,
+// base and link back; a customer build of a repository whose protophor.yml
+// has no site.customer fails. --tree builds the working tree as
 // <version>, listed after the branches when there are some (as
 // scripts/manual-books.sh's site builds main's requests as Goal). Each
 // --branch builds <branch> as <version>: the working tree when it is the
@@ -17,9 +20,11 @@
 // origin's, else the commit it names (HEAD, say); one that is none is skipped,
 // with a warning.
 // --customer is the customer build (default: team; the team build publishes
-// --root's metafore/map.yml and its requests' states, site.js); --base the
-// site's path on its host, for 404.html; --unmarked show lists a Goal difference from Next
-// with no change mark as Not marked instead of failing (changes.js);
+// --root's metafore/map.yml and its requests' states, site.js), of
+// site.customer.book when there is no <book>; --base the site's path on its
+// host, for 404.html (default: site.customer.base for the customer build);
+// --unmarked show lists a Goal difference from Next with no change mark as
+// Not marked instead of failing (changes.js);
 // --requests builds the working tree with those requests applied and marked,
 // or all of them (requests/overlay.js). It prints each message as
 // `level: book/version: file:line: message` and exits 1 when one is an error,
@@ -27,9 +32,10 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { load } from './config.js'
 import { site } from './site.js'
 
-const usage = 'usage: cli.js --out <dir> [--customer] [--base <path>] [--strict] [--unmarked show] [--requests <id,…|all>] [--root <repo>] [--tree <version>] [--branch <branch>=<version>...] <book>...'
+const usage = 'usage: cli.js --out <dir> [--customer] [--base <path>] [--strict] [--unmarked show] [--requests <id,…|all>] [--root <repo>] [--tree <version>] [--branch <branch>=<version>...] [<book>...]'
 
 function fail (message) {
   console.error(`bookbuild: ${message}`)
@@ -58,7 +64,7 @@ try {
 if (values.unmarked !== undefined && !['show', 'error'].includes(values.unmarked)) fail(`--unmarked ${values.unmarked}: show or error`)
 const requests = values.requests === 'all' ? 'all' : values.requests?.split(',').map((id) => id.trim()).filter(Boolean)
 if (values.requests !== undefined && !requests?.length) fail(`--requests ${values.requests}: request ids, or all`)
-if (!values.out || !positionals.length || (!values.tree && !values.branch)) fail(usage)
+if (!values.out || (!values.tree && !values.branch)) fail(usage)
 
 const git = (root, ...args) => {
   try {
@@ -68,6 +74,15 @@ const git = (root, ...args) => {
   }
 }
 const root = path.resolve(values.root ?? git(process.cwd(), 'rev-parse', '--show-toplevel') ?? fail('not in a git repository: give --root'))
+let cfg
+try {
+  cfg = load(root)
+} catch (err) {
+  fail(err.message)
+}
+const customer = values.customer && (cfg.site.customer ?? fail('protophor.yml has no site.customer: the repository has no customer site'))
+if (customer && !positionals.length) positionals.push(`metafore/books/${customer.book}`)
+if (!positionals.length) fail(usage)
 
 const branches = []
 const current = git(root, 'branch', '--show-current')
@@ -92,7 +107,8 @@ const r = await site({
   build,
   out,
   root,
-  ...(values.base && { base: values.base }),
+  ...(customer ? { back: customer.back } : { title: cfg.site.title }),
+  base: values.base ?? customer?.base,
   ...(values.unmarked && { unmarked: values.unmarked }),
   ...(requests && { requests })
 })

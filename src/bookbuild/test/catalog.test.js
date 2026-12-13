@@ -13,6 +13,7 @@ test('catalog reads the fixture book', () => {
   assert.deepEqual(c.book, {
     name: 'fixture',
     title: 'Fixture book',
+    label: '',
     nav: ['nav.md', 'team/nav.md'],
     internal_areas: ['team'],
     exclude: ['notes']
@@ -163,4 +164,13 @@ test('catalog reads a git ref of a book the working tree no longer has', () => {
 test('catalog strips the trailing slash of book.yml folders', () => {
   const c = catalog(book({ 'book.yml': 'name: test\ntitle: Test book\ninternal_areas: [team/]\nexclude: [notes/]\n' }))
   assert.deepEqual([c.book.internal_areas, c.book.exclude], [['team'], ['notes']])
+})
+
+test('catalog reads book.yml\'s label, the prefix of its pages\' labels: none by default, and an error when it isn\'t one', () => {
+  assert.equal(catalog(book({ 'book.yml': 'name: test\ntitle: Test book\nlabel: protophor/\n' })).book.label, 'protophor/')
+  for (const label of ['[x]', 'a b', '3']) {
+    const c = catalog(book({ 'book.yml': `name: test\ntitle: Test book\nlabel: ${label}\n` }))
+    assert.equal(c.book.label, '', label)
+    assert.deepEqual(c.messages.filter((m) => /label/.test(m.message)).map((m) => m.message), ["book.yml's label is not a prefix of labels, such as arch/"], label)
+  }
 })

@@ -14,7 +14,7 @@ const FILE_FOLDERS = /(^|\/)(images|attachments)\//
 const CHANGES = 'changes.md'
 
 // catalog returns
-//   {book: {name, title, nav, internal_areas, exclude},
+//   {book: {name, title, label, nav, internal_areas, exclude},
 //    pages: Map<path, {text, front, id, title}>,
 //    files: Map<path, {read(): Buffer}>,
 //    nav: [{file, area, items: [{title, path?, url?, items}]}],
@@ -31,12 +31,19 @@ export function catalog (dir, { ref } = {}) {
   const book = {
     name: yml.name,
     title: yml.title,
+    // The prefix of its pages' labels in a ticket's page: label
+    // (protophor-plugin.md, "A page's label").
+    label: yml.label ?? '',
     nav: yml.nav ?? ['nav.md'],
     internal_areas: folders(yml.internal_areas),
     exclude: folders(yml.exclude)
   }
   for (const field of ['name', 'title']) {
     if (typeof book[field] !== 'string') messages.push({ level: 'error', file: 'book.yml', line: 1, message: `book.yml has no ${field}` })
+  }
+  if (typeof book.label !== 'string' || /\s/.test(book.label)) {
+    messages.push({ level: 'error', file: 'book.yml', line: 1, message: 'book.yml\'s label is not a prefix of labels, such as arch/' })
+    book.label = ''
   }
   const pages = new Map()
   const files = new Map()

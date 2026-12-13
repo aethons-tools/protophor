@@ -40,7 +40,7 @@ The screen renders the open page with the request applied, and the request is ed
 | `sea/main.js` | `dist/bin/specboard`'s main: runs a `.js` file as `node` would, or the commands, with the client, the diagram worker and the packages from the executable and `lib/`. |
 | `sea/build.js` | `just specboard-dist`: installs `lib/`, bundles `sea/main.js`, the client and the diagram worker with esbuild, and makes the executable (postject). |
 | `src/server.js` | The HTTP server: the screen, the request routes (New request, Open, Close, the tree, prototypes), and the seam each module below mounts on (`mount(app)`: `app.route`, `app.events`, `app.page(id, file)` (`{file, abs}`: a page in the books or the request's directory), `app.viewer(req)`). |
-| `src/config.js` | `specboard.yml`: `main`, `release`, `request_branch` and `checks`; a key it no longer reads is an error. |
+| `src/config.js` | `protophor.yml`, as the book build's `config.js` reads it (`main`, `release`, `request_branch`, `site` and `checks`; an unknown key is an error), and the config on `main`. |
 | `src/requests.js` | Requests: their worktrees under `.specboard/worktrees/`, their branches (`request_branch`), New request, Open (merging `origin/main`), what Open lists, reopening, *Close*. |
 | `src/catalog.js` | A request's catalog: `overlay(root, [id])` (the request tooling's `requests/overlay.js`), each book in `metafore/books/` written applied under `.specboard/tmp/catalogs/` and read with the book build's `catalog()`, its pages' text marked; read again when a file in the worktree's `metafore/` changes. |
 | `src/books.js` | The books' page trees in nav order, with the request applied, from the request's catalog: the request's flags, and the pages it removes. |

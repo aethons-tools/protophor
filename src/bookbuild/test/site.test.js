@@ -74,7 +74,7 @@ describe('the fixture book on three branches', () => {
       { dir: path.join(dir, 'other'), branches: [{ ref: 'release', version: 'released' }, { ref: 'main', version: 'next' }] }
     ]
     team = await build(books, { build: 'team' })
-    customer = await build(books, { build: 'customer' })
+    customer = await build(books, { build: 'customer', title: 'Jam manual', back: { text: 'Back to Jam', href: '/app/' } })
   })
 
   test('both builds have no errors, and warn of the book a branch is missing', () => {
@@ -158,7 +158,7 @@ describe('the fixture book on three branches', () => {
     }
   })
 
-  test('the customer layout has the page, the nav and a link back into Jam, and no search or versions', () => {
+  test('the customer layout has the page, the nav and the link back, and no search or versions', () => {
     const guide = customer.read('fixture/released/guide.html')
     assert.match(guide, /<title>The guide · Fixture book<\/title>/)
     assert.match(guide, /<a class="brand" href="index\.html">Jam manual<\/a>/)
@@ -198,6 +198,10 @@ describe('the fixture book on three branches', () => {
     const r = await build([{ dir: FIXTURE, branches: [{ version: 'released' }] }], { build: 'customer' })
     assert.deepEqual(r.messages, [])
     assert.ok(r.has('fixture/released/index.html'))
+    // With no title, the site's is the book's; with no back, no link back.
+    const guide = r.read('fixture/released/guide.html')
+    assert.match(guide, /<a class="brand" href="index\.html">Fixture book<\/a>\n<button class="theme"/)
+    assert.doesNotMatch(guide, /class="back"/)
   })
 })
 
@@ -232,6 +236,44 @@ describe('cli.js', () => {
     const alone = tmp()
     assert.equal(cli('--out', alone, '--root', dir, '--branch', 'goal=next', 'book').status, 0)
     assert.match(fs.readFileSync(path.join(alone, 'fixture/next/guide.html'), 'utf8'), /Not yet committed/)
+  })
+
+  test('protophor.yml gives the team site\'s title, the repository\'s name without one', () => {
+    const dir = repo()
+    const brand = (out) => fs.readFileSync(path.join(out, 'fixture/next/guide.html'), 'utf8').match(/<a class="brand"[^>]*>([^<]*)</)[1]
+    const out = tmp()
+    assert.equal(cli('--out', out, '--root', dir, '--tree', 'next', 'book').status, 0)
+    assert.equal(brand(out), path.basename(dir))
+    fs.writeFileSync(path.join(dir, 'protophor.yml'), 'site: {title: Our books}\n')
+    const titled = tmp()
+    assert.equal(cli('--out', titled, '--root', dir, '--tree', 'next', 'book').status, 0)
+    assert.equal(brand(titled), 'Our books')
+    fs.writeFileSync(path.join(dir, 'protophor.yml'), 'site: {titel: Our books}\n')
+    const bad = cli('--out', tmp(), '--root', dir, '--tree', 'next', 'book')
+    assert.equal(bad.status, 2)
+    assert.match(bad.stderr, /protophor\.yml: site: unknown key titel/)
+  })
+
+  test('--customer builds protophor.yml\'s site.customer, with its base and link back, and fails without one', () => {
+    const dir = repo()
+    const none = cli('--out', tmp(), '--root', dir, '--customer', '--tree', 'released', 'book')
+    assert.equal(none.status, 2)
+    assert.match(none.stderr, /protophor\.yml has no site\.customer/)
+    fs.mkdirSync(path.join(dir, 'metafore/books'), { recursive: true })
+    fs.renameSync(path.join(dir, 'book'), path.join(dir, 'metafore/books/help'))
+    fs.writeFileSync(path.join(dir, 'protophor.yml'), 'site:\n  title: Our books\n  customer: {book: help, base: /app/manual/, back: {text: Back to the app, href: /app/}}\n')
+    const out = tmp()
+    const r = cli('--out', out, '--root', dir, '--customer', '--tree', 'released')
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.match(r.stdout, /wrote the customer site of metafore\/books\/help \(released\)/)
+    const guide = fs.readFileSync(path.join(out, 'fixture/released/guide.html'), 'utf8')
+    assert.match(guide, /<a class="brand" href="index\.html">Fixture book<\/a>/)
+    assert.match(guide, /<nav class="back" aria-label="Back to the app"><a href="\/app\/">Back to the app<\/a><\/nav>/)
+    assert.match(fs.readFileSync(path.join(out, '404.html'), 'utf8'), /href="\/app\/manual\/"/)
+    // --base overrides site.customer.base.
+    const based = tmp()
+    assert.equal(cli('--out', based, '--root', dir, '--customer', '--base', '/m/', '--tree', 'released').status, 0)
+    assert.match(fs.readFileSync(path.join(based, '404.html'), 'utf8'), /href="\/m\/"/)
   })
 
   test('--unmarked takes show or error, not an empty value', () => {

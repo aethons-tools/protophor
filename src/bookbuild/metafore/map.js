@@ -88,10 +88,9 @@ export function readMap (root) {
 }
 
 // pageLabel returns a book page's label, in the tickets' `page:` form, from
-// its book's name and its catalog id (catalog.js): the architecture book's
-// pages take arch/ in front; the other books' (the help book's ROOT/…) are
-// their ids as they are.
-export const pageLabel = (book, id) => (book === 'architecture' ? `arch/${id}` : id)
+// its book's label (book.yml's, '' by default; catalog.js) and its catalog
+// id: the label, then the id.
+export const pageLabel = (label, id) => `${label}${id}`
 
 // matches says whether label matches glob, as Go's path.Match does, which
 // the status view places tickets with: * and ? don't cross a /, and [...]

@@ -308,10 +308,12 @@ const VERSIONS = [['release', 'released'], ['main', 'next']]
 // markdownSite is `site`: the book build's site (manual/bookbuild/site.js)
 // of root's books (the folders under metafore/books/ with a book.yml on one
 // of the branches) into --out: the team site from the release and main
-// branches as Released and Next, or with --customer, the customer site from
-// release. Each branch is the working tree when it is checked out, else
-// the local branch, else origin's; one that is none is skipped. It prints
-// the build's messages and exits 1 when one is an error.
+// branches as Released and Next, or with --customer, the customer site of
+// protophor.yml's site.customer.book from release, with its base and link
+// back. The team site's title is site.title. Each branch is the working
+// tree when it is checked out, else the local branch, else origin's; one
+// that is none is skipped. It prints the build's messages and exits 1 when
+// one is an error.
 async function markdownSite (argv, { usage, root: defaultRoot, bookbuild, mmdc }) {
   let values
   try {
@@ -330,6 +332,7 @@ async function markdownSite (argv, { usage, root: defaultRoot, bookbuild, mmdc }
   const root = resolve(values.root)
   try {
     const cfg = await config.load(root)
+    const customer = values.customer && (cfg.site.customer ?? fail(`specboard: ${config.FILE} has no site.customer: the repository has no customer site`))
     const current = await git(root, 'branch', '--show-current').catch(() => '')
     const branches = []
     for (const [key, version] of values.customer ? VERSIONS.slice(0, 1) : VERSIONS) {
@@ -346,15 +349,15 @@ async function markdownSite (argv, { usage, root: defaultRoot, bookbuild, mmdc }
       }
       return false
     }
-    const candidates = new Set(booksIn(root))
-    for (const { ref } of branches) if (ref) for (const b of await booksAt(root, ref)) candidates.add(b)
+    const candidates = new Set(customer ? [`${config.BOOKS}/${customer.book}`] : booksIn(root))
+    if (!customer) for (const { ref } of branches) if (ref) for (const b of await booksAt(root, ref)) candidates.add(b)
     const dirs = []
     for (const dir of [...candidates].sort()) if (await markdown(dir)) dirs.push(dir)
-    if (!dirs.length) fail(`specboard: no book (a folder with a book.yml) in ${config.BOOKS}/`)
+    if (!dirs.length) fail(`specboard: no book (a folder with a book.yml) ${customer ? `in ${config.BOOKS}/${customer.book}, site.customer.book` : `in ${config.BOOKS}/`}`)
     const { site } = await import(pathToFileURL(join(bookbuild, 'site.js')).href)
     const build = values.customer ? 'customer' : 'team'
     const out = resolve(values.out)
-    const r = await site({ books: dirs.map((dir) => ({ dir: join(root, dir), branches })), build, out, diagrams: diagramsOf(root, mmdc) })
+    const r = await site({ books: dirs.map((dir) => ({ dir: join(root, dir), branches })), build, out, diagrams: diagramsOf(root, mmdc), ...(customer ? { base: customer.base, back: customer.back } : { title: cfg.site.title }) })
     for (const m of r.messages) console.log(`${m.level}: ${[m.book, m.version].filter(Boolean).join('/')}${m.book || m.version ? ': ' : ''}${m.file}:${m.line}: ${m.message}`)
     console.log(`specboard: ${r.errors ? 'failed to write' : 'wrote'} the ${build} site of ${dirs.join(', ')} (${branches.map((b) => b.version).join(', ')}) to ${out}${r.errors ? `: ${r.errors} errors` : ''}`)
     process.exitCode = r.errors ? 1 : 0

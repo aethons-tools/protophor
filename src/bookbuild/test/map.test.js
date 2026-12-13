@@ -36,10 +36,10 @@ links:
   - [process, intercom]
 `
 
-// repo returns a repository with an architecture book, the help book (named
-// jam), a request, and files on top.
+// repo returns a repository with an architecture book (labelled arch/), the
+// help book (named jam), a request, and files on top.
 const repo = (files = {}) => book({
-  'metafore/books/architecture/book.yml': 'name: architecture\ntitle: Architecture\n',
+  'metafore/books/architecture/book.yml': 'name: architecture\ntitle: Architecture\nlabel: arch/\n',
   'metafore/books/architecture/nav.md': '- [Projects](usage/jam/projects.md)\n',
   'metafore/books/architecture/usage/jam/projects.md': page('Projects.', { title: 'Projects' }),
   'metafore/books/help/book.yml': 'name: jam\ntitle: Jam manual\n',
@@ -134,9 +134,9 @@ describe('readMap', () => {
   })
 })
 
-test('pageLabel: arch/ for the architecture book, the id as it is for the others', () => {
-  assert.equal(pageLabel('architecture', 'usage/jam/projects'), 'arch/usage/jam/projects')
-  assert.equal(pageLabel('jam', 'ROOT/concepts/spec-board'), 'ROOT/concepts/spec-board')
+test('pageLabel: the book\'s label, then the page\'s id', () => {
+  assert.equal(pageLabel('arch/', 'usage/jam/projects'), 'arch/usage/jam/projects')
+  assert.equal(pageLabel('', 'ROOT/concepts/spec-board'), 'ROOT/concepts/spec-board')
 })
 
 describe('check: the map', () => {
@@ -152,6 +152,17 @@ describe('check: the map', () => {
   test('a glob\'s * doesn\'t cross a /', () => {
     const root = repo({ 'metafore/map.yml': 'title: T\ndistricts:\n  - {id: a, name: A, at: [0, 0], size: [1, 1], pages: [arch/*, ROOT/*, projects/*]}\n' })
     assert.deepEqual(codes(root).map((c) => c[3]), ['no district covers arch/usage/jam/projects', 'no district covers ROOT/concepts/spec-board'])
+  })
+
+  test('a page\'s label is its book\'s label and its id, whatever the book is named', () => {
+    // Without a label, the architecture book's pages are their ids; with
+    // one, any book's pages take it.
+    const root = repo({
+      'metafore/books/architecture/book.yml': 'name: architecture\ntitle: Architecture\n',
+      'metafore/books/help/book.yml': 'name: jam\ntitle: Jam manual\nlabel: help/\n',
+      'metafore/map.yml': 'title: T\ndistricts:\n  - {id: a, name: A, at: [0, 0], size: [1, 1], pages: [usage/jam/*, help/ROOT/concepts/*]}\n'
+    })
+    assert.deepEqual(codes(root).map((c) => c[3]), ['no district covers help/projects/agent-context'])
   })
 
   test('a map error fails the check', () => {
@@ -206,6 +217,15 @@ describe('site: map.json, requests.json and labels', () => {
     await site({ books: [{ dir: path.join(root, 'metafore/books/architecture'), branches: [{ version: 'next' }] }], out, pagefind: async () => [] })
     assert.ok(!fs.existsSync(path.join(out, 'map.json')))
     assert.ok(!fs.existsSync(path.join(out, 'requests.json')))
+  })
+
+  test('catalog.json gives a page its book\'s label, not one from the book\'s name', async () => {
+    const root = repo({
+      'metafore/books/architecture/book.yml': 'name: architecture\ntitle: Architecture\n',
+      'metafore/books/help/book.yml': 'name: jam\ntitle: Jam manual\nlabel: protophor/\n'
+    })
+    const { out } = await build(root)
+    assert.deepEqual(read(out, 'catalog.json').pages.map((p) => p.label), ['usage/jam/projects', 'protophor/ROOT/concepts/spec-board', 'protophor/projects/agent-context'])
   })
 
   for (const b of ['team', 'customer']) {

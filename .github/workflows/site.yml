@@ -1,0 +1,76 @@
+name: site
+
+# Builds protophor's team site, its architecture book in
+# metafore/books/architecture/ (main as Next; there is no release branch
+# yet, nor a customer site), and publishes it on GitHub Pages at
+# https://aethons-tools.github.io/protophor/ (protophor-plugin.md,
+# "Protophor's books"). The site has no internal content: protophor's pages
+# have none. A warning fails the build, so a broken link never publishes;
+# a pull request builds the site from its tree, and publishes nothing.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/package-lock.json
+      # The diagrams render with the headless Chrome that src/package.json's
+      # puppeteer pins, as the test workflow fetches it (manual-diagrams.md).
+      - name: headless Chrome
+        env:
+          VERSION: 157.0.8103.50
+          SHA256: 7bf0d41e424efd1d6281c4162993ab9dc5de92fac213c211614905a71c057d0f
+        run: |
+          zip="$RUNNER_TEMP/chrome.zip"
+          curl --fail --silent --show-error --location --retry 3 --output "$zip" \
+            "https://storage.googleapis.com/chrome-for-testing-public/$VERSION/linux64/chrome-headless-shell-linux64.zip"
+          echo "$SHA256  $zip" | sha256sum --check
+          unzip -q "$zip" -d "$RUNNER_TEMP/chrome"
+          sudo mv "$RUNNER_TEMP/chrome/chrome-headless-shell-linux64" /opt/chrome-headless-shell
+      # The book build's command line, which `protophor site` runs
+      # (book-build.md, "The command line"): the checked-out tree as Next.
+      # --base is the site's path on github.io, for its 404.html.
+      - name: Build the site
+        working-directory: src
+        run: |
+          npm ci --no-audit --no-fund --loglevel=error
+          node bookbuild/cli.js --strict --base /protophor/ --out build/site \
+            --tree next metafore/books/architecture
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: src/build/site
+
+  deploy:
+    # A pull request, or a manual dispatch from any other branch, must not publish.
+    if: github.event_name != 'pull_request' && github.ref_name == 'main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

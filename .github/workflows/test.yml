@@ -37,7 +37,8 @@ jobs:
           cache-dependency-path: |
             src/package-lock.json
             src/specboard/package-lock.json
-      # The spec board's site test renders diagrams with headless Chrome:
+      # The spec board's site test renders diagrams with the studio kit's
+      # headless Chrome, /opt/chrome-headless-shell (it unsets JAM_BROWSER):
       # the chrome-headless-shell that src/package.json's puppeteer pins,
       # sha256-verified, as cove's standards/scripts/browser.sh fetches it.
       - name: headless Chrome
@@ -50,7 +51,7 @@ jobs:
             "https://storage.googleapis.com/chrome-for-testing-public/$VERSION/linux64/chrome-headless-shell-linux64.zip"
           echo "$SHA256  $zip" | sha256sum --check
           unzip -q "$zip" -d "$RUNNER_TEMP/chrome"
-          echo "JAM_BROWSER=$RUNNER_TEMP/chrome/chrome-headless-shell-linux64/chrome-headless-shell" >> "$GITHUB_ENV"
+          sudo mv "$RUNNER_TEMP/chrome/chrome-headless-shell-linux64" /opt/chrome-headless-shell
       - name: book build
         working-directory: src
         run: npm ci --no-audit --no-fund --loglevel=error && npm test

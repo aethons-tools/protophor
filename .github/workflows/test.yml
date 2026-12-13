@@ -1,0 +1,45 @@
+name: test
+
+# The tests of src/: the book build's (src/bookbuild/test/, with src/'s
+# packages) and the spec board's (src/specboard/test/, with its own and
+# src/'s, which the book build it renders pages with uses). Node 22 is the
+# studio's and the one the spec board's executable is built with; 26 is the
+# newest the book build runs on.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  merge_group:
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 26]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: |
+            src/package-lock.json
+            src/specboard/package-lock.json
+      - name: book build
+        working-directory: src
+        run: npm ci --no-audit --no-fund --loglevel=error && npm test
+      - name: spec board
+        working-directory: src/specboard
+        run: npm ci --no-audit --no-fund --loglevel=error && npm test

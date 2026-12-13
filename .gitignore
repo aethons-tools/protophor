@@ -1,0 +1,5 @@
+# The book build's packages and output (src/package.json).
+/src/node_modules/
+/src/build/
+# The spec whiteboard's requests, their worktrees and checkpoints.
+/.specboard/

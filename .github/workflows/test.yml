@@ -1,0 +1,60 @@
+name: test
+
+# The tests of src/: the book build's (src/bookbuild/test/, with src/'s
+# packages) and the spec board's (src/specboard/test/, with its own and
+# src/'s, which the book build it renders pages with uses). Node 22 is the
+# studio's and the one the spec board's executable is built with; 26 is the
+# newest the book build runs on.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  merge_group:
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 26]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: |
+            src/package-lock.json
+            src/specboard/package-lock.json
+      # The spec board's site test renders diagrams with the studio kit's
+      # headless Chrome, /opt/chrome-headless-shell (it unsets JAM_BROWSER):
+      # the chrome-headless-shell that src/package.json's puppeteer pins,
+      # sha256-verified, as cove's standards/scripts/browser.sh fetches it.
+      - name: headless Chrome
+        env:
+          VERSION: 157.0.8103.50
+          SHA256: 7bf0d41e424efd1d6281c4162993ab9dc5de92fac213c211614905a71c057d0f
+        run: |
+          zip="$RUNNER_TEMP/chrome.zip"
+          curl --fail --silent --show-error --location --retry 3 --output "$zip" \
+            "https://storage.googleapis.com/chrome-for-testing-public/$VERSION/linux64/chrome-headless-shell-linux64.zip"
+          echo "$SHA256  $zip" | sha256sum --check
+          unzip -q "$zip" -d "$RUNNER_TEMP/chrome"
+          sudo mv "$RUNNER_TEMP/chrome/chrome-headless-shell-linux64" /opt/chrome-headless-shell
+      - name: book build
+        working-directory: src
+        run: npm ci --no-audit --no-fund --loglevel=error && npm test
+      - name: spec board
+        working-directory: src/specboard
+        run: npm ci --no-audit --no-fund --loglevel=error && npm test

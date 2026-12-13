@@ -1,6 +1,6 @@
-// The spec whiteboard's commands, for both of its entries: bin/specboard.js
-// (`just specboard`, from source) and sea/main.js (bin/specboard, the
-// executable `just specboard-dist` builds).
+// The spec whiteboard's commands, for its entries: bin/specboard.js
+// (`just specboard`, from source) and `protophor board` (src/cli/cli.js),
+// from source and from the protophor executable.
 //
 //   specboard serve [--port 4410] [--session <name>]  serve every open request
 //   specboard new <id> --title <title> --changelog <line>  start a request
@@ -115,8 +115,8 @@ export async function run (argv, { name, root: defaultRoot, books, bookbuild, ve
         const server = await app.listen(port)
         // Write what the editors typed in the last moments before stopping,
         // on Ctrl-C, a kill, or the terminal closing (SIGHUP). A signal can
-        // come twice (bin/specboard passes on one sent to its process group,
-        // which got it too): the repeat waits for the first.
+        // come twice (the protophor executable passes on one sent to its
+        // process group, which got it too): the repeat waits for the first.
         let stopping = false
         for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
           process.on(sig, () => {
@@ -170,8 +170,8 @@ then run: ${name} tidy ${args[0]} --done   (or --abort to put back ${out.head.sl
 }
 
 // diagramsOf is the book build's diagrams option for root: the cache Check
-// and the preview use, and mmdc (bin/specboard's, or the one the book build
-// finds in its node_modules).
+// and the preview use, and mmdc (the protophor executable's, or the one the
+// book build finds in its node_modules).
 const diagramsOf = (root, mmdc, more = {}) => ({ cache_dir: join(root, 'manual', 'build', 'diagrams'), ...(mmdc && { mmdc }), ...more })
 
 // markdownBuild is `build`: the book build of root's books (the folders

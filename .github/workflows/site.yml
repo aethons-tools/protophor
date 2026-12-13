@@ -38,15 +38,13 @@ jobs:
       # No headless Chrome: the book has no diagram yet, and a build with one
       # and no Chrome fails. The first diagram brings the test workflow's
       # headless Chrome step here too (manual-diagrams.md).
-      # The book build's command line, which `protophor site` runs
-      # (book-build.md, "The command line"): the checked-out tree as Next.
+      # `protophor site` from source (book-build.md, "The command line"),
+      # on the books in metafore/books/: the checked-out tree as Next.
       # --base is the site's path on github.io, for its 404.html.
       - name: Build the site
-        working-directory: src
         run: |
-          npm ci --no-audit --no-fund --loglevel=error
-          node bookbuild/cli.js --strict --base /protophor/ --out build/site \
-            --tree next metafore/books/architecture
+          (cd src && npm ci --no-audit --no-fund --loglevel=error)
+          node src/cli/protophor.js site --strict --base /protophor/ --out src/build/site --tree next
       - uses: actions/upload-pages-artifact@v5
         with:
           path: src/build/site

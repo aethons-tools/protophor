@@ -7,7 +7,7 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { tooling } from './check.js'
 
-// No top-level await: sea/build.js bundles it as CommonJS.
+// No top-level await: src/cli/sea/build.js bundles it as CommonJS.
 const { wt, id } = workerData
 tooling().then((t) => {
   for (const [of, f] of [['overlay', () => t.overlay(wt, [id], { places: true })], ['check', () => t.check(wt)]]) {

@@ -18,8 +18,8 @@
 // came from (placer): in a slot's text, the slot's line in its request.yml,
 // else the page's own line. The parsers are pure, for the tests. The build
 // runs options.check.build when it is set: a command, as [file, ...args],
-// that takes the book build's options (bin/specboard's is `specboard
-// build`). Without it, it is bin/specboard.js build.
+// that takes the book build's options (the protophor executable's is
+// `protophor board build`). Without it, it is bin/specboard.js build.
 import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
@@ -351,8 +351,8 @@ const memo = (f) => {
 }
 
 // inWorker runs the request tooling for a request in the check worker
-// (check-worker.js), which spawn starts with its workerData (sea/main.js's
-// starts the bundled one): ({wt, id}) returns {overlay, check}, promises
+// (check-worker.js), which spawn starts with its workerData
+// (src/cli/sea/main.js's starts the bundled one): ({wt, id}) returns {overlay, check}, promises
 // of what it posts.
 export function inWorker (spawn = (workerData) => new Worker(new URL('./check-worker.js', import.meta.url), { workerData })) {
   return (data) => {

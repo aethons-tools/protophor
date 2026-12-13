@@ -1,10 +1,11 @@
 name: test
 
 # The tests of src/: the book build's (src/bookbuild/test/, with src/'s
-# packages) and the spec board's (src/specboard/test/, with its own and
-# src/'s, which the book build it renders pages with uses). Node 22 is the
-# studio's and the one the spec board's executable is built with; 26 is the
-# newest the book build runs on.
+# packages), the spec board's (src/specboard/test/, with its own and
+# src/'s, which the book build it renders pages with uses) and the protophor
+# command's (src/cli/test/, with both). Node 22 is the studio's and the one
+# the protophor executable is built with, so its tests run on 22 only; 26
+# is the newest the book build runs on.
 
 on:
   pull_request:
@@ -37,6 +38,7 @@ jobs:
           cache-dependency-path: |
             src/package-lock.json
             src/specboard/package-lock.json
+            src/cli/package-lock.json
       # The spec board's site test renders diagrams with the studio kit's
       # headless Chrome, /opt/chrome-headless-shell (it unsets JAM_BROWSER):
       # the chrome-headless-shell that src/package.json's puppeteer pins,
@@ -58,3 +60,10 @@ jobs:
       - name: spec board
         working-directory: src/specboard
         run: npm ci --no-audit --no-fund --loglevel=error && npm test
+      - name: protophor command
+        working-directory: src/cli
+        run: npm ci --no-audit --no-fund --loglevel=error && npm test
+      - name: protophor executable
+        if: matrix.node == 22
+        working-directory: src/cli
+        run: node sea/build.js && node --test test/dist.test.js

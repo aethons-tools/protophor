@@ -3,3 +3,5 @@
 /src/build/
 # The spec whiteboard's requests, their worktrees and checkpoints.
 /.specboard/
+# What `protophor build` and `protophor site` write without --out.
+/.protophor/

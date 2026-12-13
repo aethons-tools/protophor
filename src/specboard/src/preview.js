@@ -83,7 +83,7 @@ export function mount (app) {
   // (manual/node_modules) and cache (manual/build/diagrams), warmed in a
   // worker. With no headless Chrome, a diagram shows its source with a note.
   // options.preview.worker starts another worker with the config
-  // (bin/specboard's, from the executable); options.preview.load loads the
+  // (the protophor executable's); options.preview.load loads the
   // book build for the catalogs (the tests' counting one).
   const diagramConfig = { cache_dir: join(app.root, 'manual', 'build', 'diagrams'), ...(app.mmdc && { mmdc: app.mmdc }) }
   let worker = null

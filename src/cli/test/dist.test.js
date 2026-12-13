@@ -1,6 +1,6 @@
-// bin/specboard as `just specboard-dist` builds it into dist/: its commands,
-// its .js dispatch, and the server it starts, with only lib/ beside it.
-// Skipped when there is no dist/.
+// The protophor executable as sea/build.js builds it into dist/: bin/protophor,
+// its subcommands, its .js dispatch, and the spec board's server it starts,
+// with only lib/ beside it. Skipped when there is no dist/.
 import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
@@ -9,40 +9,32 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpat
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { FILES, fixture, git } from './fixture.js'
+import { FILES, fixture, git } from '../../specboard/test/fixture.js'
+import { HELP, protophor } from './helpers.js'
 
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url))
-const BIN = join(DIST, 'bin', 'specboard')
-const skip = !existsSync(BIN) && 'no dist/: run just specboard-dist'
+const BIN = join(DIST, 'bin', 'protophor')
+const EXE = join(DIST, 'lib', `protophor-${process.platform}-${process.arch}`)
+const skip = !existsSync(EXE) && 'no dist/: run node sea/build.js in src/cli/'
 const INDEX = 'metafore/books/architecture/INDEX.md'
 // The headless Chrome diagrams.js runs mmdc with.
 const browser = process.env.JAM_BROWSER || ['/opt/chrome-headless-shell/chrome-headless-shell'].find(existsSync)
 
 const BOOKS = join(DIST, 'lib', 'books', 'node_modules')
 const version = (pkg) => JSON.parse(readFileSync(join(BOOKS, pkg, 'package.json'), 'utf8')).version
+const own = (dir) => JSON.parse(readFileSync(new URL(`../../${dir}/package.json`, import.meta.url), 'utf8')).version
 
-const run = (args, cwd) => {
-  const r = spawnSync(BIN, args, { cwd, encoding: 'utf8' })
-  return { code: r.status, out: r.stdout, err: r.stderr }
-}
+const run = (args, cwd) => protophor(args, { bin: [BIN], cwd })
 
-test('--version prints its version, unified\'s and mermaid-cli\'s', { skip }, () => {
-  const own = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
-  assert.equal(execFileSync(BIN, ['--version'], { encoding: 'utf8' }), `specboard ${own}\nunified ${version('unified')}\n@mermaid-js/mermaid-cli ${version('@mermaid-js/mermaid-cli')}\n`)
+test('--version prints the plugin\'s version, the spec board\'s, unified\'s, mermaid-cli\'s and its Node\'s', { skip }, () => {
+  assert.match(execFileSync(BIN, ['--version'], { encoding: 'utf8' }), new RegExp(`^protophor ${own('cli')}\\nspecboard ${own('specboard')}\\nunified ${version('unified')}\\n@mermaid-js/mermaid-cli ${version('@mermaid-js/mermaid-cli')}\\nnode 22\\.\\d+\\.\\d+\\n$`))
 })
 
-test('its usage is serve, new, open, tidy, build, site and --version', { skip }, (t) => {
-  const { tmp } = fixture(t)
-  const r = run([], tmp)
-  assert.equal(r.code, 2)
-  assert.deepEqual([...r.err.matchAll(/^(?:usage:|\s+) specboard (\S+)/gm)].map((m) => m[1]), ['serve', 'new', 'open', 'tidy', 'build', 'site', '--version'])
-})
-
-test('dist/ holds no Antora, AsciiDoc extensions or UI bundle', { skip }, () => {
+test('dist/ is bin/ and lib/: the executable, the packages and the book build', { skip }, () => {
   assert.deepEqual(readdirSync(DIST).sort(), ['bin', 'lib'])
-  assert.deepEqual(readdirSync(join(DIST, 'lib')).sort(), ['bookbuild', 'books', 'specboard'])
-  for (const pkg of ['antora', '@antora', '@asciidoctor', 'downdoc']) assert.ok(!existsSync(join(BOOKS, pkg)), pkg)
-  // The rest of manual/'s packages, at the versions its lockfile pins.
+  assert.deepEqual(readdirSync(join(DIST, 'bin')), ['protophor'])
+  assert.deepEqual(readdirSync(join(DIST, 'lib')).sort(), ['bookbuild', 'books', `protophor-${process.platform}-${process.arch}`, 'specboard'])
+  // src/'s packages, at the versions its lockfile pins.
   const lock = JSON.parse(readFileSync(new URL('../../package-lock.json', import.meta.url), 'utf8')).packages
   for (const pkg of ['unified', 'remark-parse', 'rehype-stringify', 'pagefind', 'yaml', '@mermaid-js/mermaid-cli', 'puppeteer']) {
     assert.equal(version(pkg), lock[`node_modules/${pkg}`].version, pkg)
@@ -51,33 +43,37 @@ test('dist/ holds no Antora, AsciiDoc extensions or UI bundle', { skip }, () => 
 
 test('lib/bookbuild/ is the book build, without its tests, and finds its packages in lib/books/', { skip }, () => {
   const lib = join(DIST, 'lib', 'bookbuild')
-  for (const f of ['index.js', 'site.js', 'render.js', 'catalog.js', 'package.json', 'ui/book.css']) assert.ok(existsSync(join(lib, f)), f)
+  for (const f of ['index.js', 'site.js', 'render.js', 'catalog.js', 'cli.js', 'options.js', 'requests/cli.js', 'package.json', 'ui/book.css']) assert.ok(existsSync(join(lib, f)), f)
   assert.ok(!existsSync(join(lib, 'test')))
   assert.equal(readlinkSync(join(lib, 'node_modules')), join('..', 'books', 'node_modules'))
   assert.equal(realpathSync(join(lib, 'node_modules', 'unified')), realpathSync(join(BOOKS, 'unified')))
 })
 
-test('build and site run the book build from lib/bookbuild/', { skip, timeout: 120_000 }, (t) => {
-  // The help book alone, which builds with no error.
-  const { root, seed, tmp } = fixture(t, { files: Object.fromEntries(Object.entries(FILES).filter(([f]) => !f.startsWith('metafore/books/architecture/'))) })
-  const clean = run(['build', '--root', root, '--json'], tmp)
-  assert.equal(clean.code, 0, clean.err + clean.out)
-  const out = join(tmp, 'site')
-  // No release branch: no site.
-  const none = run(['site', '--root', root, '--customer', '--out', out], tmp)
-  assert.equal(none.code, 2, none.err + none.out)
+test('build, site and request run the book build from lib/bookbuild/', { skip, timeout: 180_000 }, (t) => {
+  const { root, seed } = fixture(t, { files: HELP })
+  const build = run(['build'], root)
+  assert.equal(build.code, 0, build.err + build.out)
+  assert.match(build.out, /wrote the team site of metafore\/books\/help \(next\)/)
   git(seed, 'push', '--quiet', 'origin', 'main:release')
   git(root, 'fetch', '--quiet', 'origin')
-  const team = run(['site', '--root', root, '--out', out], tmp)
-  assert.equal(team.code, 0, team.err + team.out)
-  assert.deepEqual(JSON.parse(readFileSync(join(out, 'catalog.json'), 'utf8')).books[0].versions.map((v) => v.name), ['released', 'next'])
-  assert.ok(existsSync(join(out, 'pagefind')))
+  const site = run(['site'], root)
+  assert.equal(site.code, 0, site.err + site.out)
+  assert.match(site.out, /\(released, next, goal\)/)
+  assert.ok(existsSync(join(root, '.protophor', 'site', 'pagefind')))
+  const check = run(['request', 'check'], root)
+  assert.equal(check.code, 0, check.err + check.out)
+  assert.match(check.out, /^request check: /m)
+})
 
+test('board build is the spec board\'s', { skip, timeout: 120_000 }, (t) => {
+  const { root, tmp } = fixture(t, { files: HELP })
+  const clean = run(['board', 'build', '--root', root, '--json'], tmp)
+  assert.equal(clean.code, 0, clean.err + clean.out)
   // A broken link is an error at its file and line.
   mkdirSync(join(root, 'metafore/books/architecture'), { recursive: true })
   writeFileSync(join(root, 'metafore/books/architecture/book.yml'), FILES['metafore/books/architecture/book.yml'])
   writeFileSync(join(root, INDEX), '---\nsummary: The map.\n---\n# Index\n\nOne, and [gone](gone.md).\n')
-  const broken = run(['build', '--root', root, '--json'], tmp)
+  const broken = run(['board', 'build', '--root', root, '--json'], tmp)
   assert.equal(broken.code, 1, broken.err)
   assert.ok(broken.out.includes(`{"level":"error","file":"${INDEX}","line":6,"message":"link to a page that isn't there: gone.md"}`), broken.out)
 })
@@ -86,7 +82,7 @@ test('a .js file runs as under node: process.argv is the executable, the file an
   const { tmp } = fixture(t)
   const file = join(tmp, 'argv.js')
   writeFileSync(file, 'console.log(JSON.stringify(process.argv))\n')
-  assert.deepEqual(JSON.parse(execFileSync(BIN, [file, 'a', '--b'], { encoding: 'utf8' })), [BIN, file, 'a', '--b'])
+  assert.deepEqual(JSON.parse(execFileSync(BIN, [file, 'a', '--b'], { encoding: 'utf8' })), [EXE, file, 'a', '--b'])
   // As diagrams.js runs mmdc.
   const mmdc = join(BOOKS, '@mermaid-js', 'mermaid-cli', 'src', 'cli.js')
   assert.equal(execFileSync(BIN, [mmdc, '--version'], { encoding: 'utf8' }).trim(), version('@mermaid-js/mermaid-cli'))
@@ -101,7 +97,7 @@ test('a .js file that throws exits 1, as under node', { skip }, (t) => {
   assert.match(r.stderr, /Error: boom/)
 })
 
-test('it runs with the proxy from the environment and the system\'s CAs, as just specboard does', { skip }, async (t) => {
+test('it runs with the proxy from the environment and the system\'s CAs, as `just specboard` did', { skip }, async (t) => {
   const { tmp } = fixture(t)
   // The fetch tunnels through the proxy; this one only notes where to.
   let seen = null
@@ -131,7 +127,7 @@ test('a signal to its process group stops the server cleanly, as keep_stop, Ctrl
   }
 })
 
-test('the server stops when bin/specboard is killed', { skip, timeout: 120_000 }, async (t) => {
+test('the server stops when the executable is killed', { skip, timeout: 120_000 }, async (t) => {
   const { root, tmp } = fixture(t)
   const { server, base, output } = await serve(t, root, tmp)
   server.kill('SIGKILL')
@@ -140,11 +136,11 @@ test('the server stops when bin/specboard is killed', { skip, timeout: 120_000 }
   assert.equal(await up(), false, output())
 })
 
-// serve starts `bin/specboard serve` on root, from another folder, and
+// serve starts `bin/protophor board serve` on root, from another folder, and
 // returns its URL; the server stops when the test ends.
 async function serve (t, root, cwd) {
   // In its own process group, as keep_start starts it.
-  const server = spawn(BIN, ['serve', '--root', root, '--port', '0'], { cwd, detached: true, env: { ...process.env, ...(browser && { JAM_BROWSER: browser }) } })
+  const server = spawn(BIN, ['board', 'serve', '--root', root, '--port', '0'], { cwd, detached: true, env: { ...process.env, ...(browser && { JAM_BROWSER: browser }) } })
   let out = ''
   server.stdout.on('data', (d) => { out += d })
   server.stderr.on('data', (d) => { out += d })
@@ -159,18 +155,18 @@ async function serve (t, root, cwd) {
     if (port) return { base: `http://127.0.0.1:${port}`, output: () => out, server, exited }
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
-  assert.fail(`bin/specboard is not serving:\n${out}`)
+  assert.fail(`bin/protophor is not serving:\n${out}`)
 }
 
 const post = async (base, path, body = {}) => (await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()
 
 test('the server from dist/ serves the screen and renders a page with the request applied and a Mermaid block', { skip, timeout: 120_000 }, async (t) => {
   const { root, tmp } = fixture(t)
-  const opened = run(['open', 'COV-1', '--root', root], tmp)
+  const opened = run(['board', 'open', 'COV-1', '--root', root], tmp)
   assert.equal(opened.code, 0, opened.err)
   const { base, output } = await serve(t, root, tmp)
   for (const path of ['/', '/style.css', '/preview.html']) {
-    assert.equal(await (await fetch(base + path)).text(), readFileSync(new URL(`../client${path === '/' ? '/index.html' : path}`, import.meta.url), 'utf8'))
+    assert.equal(await (await fetch(base + path)).text(), readFileSync(new URL(`../../specboard/client${path === '/' ? '/index.html' : path}`, import.meta.url), 'utf8'))
   }
   assert.match(await (await fetch(base + '/app.js')).text(), /CodeMirror|cm-/)
   // The books' style sheet, from lib/bookbuild/ui/.
@@ -191,10 +187,10 @@ test('the server from dist/ serves the screen and renders a page with the reques
   assert.match(svg, /<svg/)
 })
 
-test('Check builds the books with bin/specboard build', { skip, timeout: 120_000 }, async (t) => {
+test('Check builds the books with protophor board build', { skip, timeout: 120_000 }, async (t) => {
   // Only the book build: no Vale or audit.
   const { root, tmp } = fixture(t, { yml: 'checks: {}\n' })
-  assert.equal(run(['open', 'COV-1', '--root', root], tmp).code, 0)
+  assert.equal(run(['board', 'open', 'COV-1', '--root', root], tmp).code, 0)
   const { base, output } = await serve(t, root, tmp)
   const res = await post(base, '/api/requests/COV-1/check')
   const findings = JSON.stringify(res.findings, null, 1) + output()

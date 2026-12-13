@@ -44,7 +44,7 @@ export function fileIn (wt, id, file) {
 // createApp builds the server's routes for the repository at root; listen
 // starts it. session is the name an edit on disk is credited to; `bundle`
 // returns the screen's script and `client(name)` another file of client/
-// (bin/specboard's are in the executable); `mmdc` is another mmdc for the
+// (the protophor executable's are in it); `mmdc` is another mmdc for the
 // preview's diagrams; checkpoints overrides the checkpoints module's timing
 // (tests); `options` holds other modules' own, by module name (cosync:
 // {delay, idle}). app.config is the root's protophor.yml (config.js); a

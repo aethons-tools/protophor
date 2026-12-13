@@ -1,0 +1,207 @@
+name: release
+
+# A release of the protophor plugin (protophor-plugin.md, "A release"): a
+# v<version> tag on main builds lib/ for each architecture Jam's studio
+# images run on (linux x64 and arm64), checks the plugin with
+# `protophor --version` on each, and commits plugin/ with bin/ and lib/ to
+# the plugin branch, tagged plugin-v<version>. The marketplace
+# (.claude-plugin/marketplace.json) installs plugin/ from that branch.
+#
+# The tag's version must be plugin.json's and src/cli/package.json's, which
+# `protophor --version` prints. A pull request that changes what a release
+# builds runs every job but the commit, so a release can't be the first to
+# find a broken build.
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/release.yml
+      - plugin/**
+      - src/cli/bin/**
+      - src/cli/sea/**
+      - src/cli/package.json
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # The executable, and lib/ beside it, built natively on each architecture
+  # (src/cli/sea/build.js builds for the machine it runs on) and tested as
+  # built. The executable is gzipped: GitHub takes no file over 100 MB, and
+  # bin/protophor unpacks it on its first run.
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      # Node 22: the executable is Node 22 (sea/build.js's NODE_MAJOR).
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            src/package-lock.json
+            src/specboard/package-lock.json
+            src/cli/package-lock.json
+      - name: install
+        run: |
+          for d in src src/specboard src/cli; do
+            (cd "$d" && npm ci --no-audit --no-fund --loglevel=error)
+          done
+      - name: build
+        working-directory: src/cli
+        run: node sea/build.js
+      # No headless Chrome: the diagram tests skip or expect its absence.
+      - name: test
+        working-directory: src/cli
+        run: node --test test/dist.test.js
+      - name: pack
+        run: |
+          gzip -9 src/cli/dist/lib/protophor-linux-${{ matrix.arch }}
+          tar -C src/cli/dist -cf "$RUNNER_TEMP/dist-${{ matrix.arch }}.tar" bin lib
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.arch }}
+          path: ${{ runner.temp }}/dist-${{ matrix.arch }}.tar
+          retention-days: 7
+
+  # plugin/ as the plugin branch holds it: main's plugin/ (plugin.json and
+  # the skills), bin/, and both builds' lib/ in one. The two lib/ trees
+  # share every path but the executables and the packages npm installs for
+  # one architecture only (@esbuild/linux-*, @pagefind/linux-*,
+  # @napi-rs/canvas-linux-*), so they merge as one. A shared file that
+  # differs between them fails the release, but for two that nothing runs:
+  # npm's record of what it installed, node_modules/.package-lock.json, and
+  # esbuild's bin/esbuild, which its install script replaces with the
+  # machine's binary (the executable holds the spec board's client
+  # prebuilt, and esbuild's API runs its @esbuild/linux-* package).
+  plugin:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        name: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          plugin=$(jq -r .version plugin/.claude-plugin/plugin.json)
+          cli=$(jq -r .version src/cli/package.json)
+          [ "$plugin" = "$cli" ] || { echo "::error::plugin.json's version is $plugin, src/cli/package.json's $cli"; exit 1; }
+          if [ "$REF_TYPE" = tag ] && [ "$TAG" != "v$plugin" ]; then
+            echo "::error::the tag is $TAG, but plugin.json's version is $plugin"; exit 1
+          fi
+          echo "version=$plugin" >>"$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: ${{ runner.temp }}
+      - name: assemble
+        run: |
+          out="$RUNNER_TEMP/out/plugin"
+          mkdir -p "$out" "$RUNNER_TEMP/arm64"
+          cp -a plugin/. "$out/"
+          tar -C "$out" -xf "$RUNNER_TEMP/dist-x64/dist-x64.tar"
+          tar -C "$RUNNER_TEMP/arm64" -xf "$RUNNER_TEMP/dist-arm64/dist-arm64.tar"
+          # The shared paths that differ.
+          differ=$(diff -rq --no-dereference "$RUNNER_TEMP/arm64" "$out" | grep -v '^Only in ' \
+            | grep -Ev '/node_modules/(\.package-lock\.json|esbuild/bin/esbuild) and ' || true)
+          if [ -n "$differ" ]; then
+            echo "::error::the x64 and arm64 builds differ in shared files:"; echo "$differ"; exit 1
+          fi
+          cp -a --update=none "$RUNNER_TEMP/arm64/." "$out/"
+          ls -l "$out/lib"
+          du -sh "$out"
+          tar -C "$RUNNER_TEMP/out" -cf "$RUNNER_TEMP/plugin.tar" plugin
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plugin
+          path: ${{ runner.temp }}/plugin.tar
+          retention-days: 7
+
+  # The plugin as a studio gets it, on each architecture: its version, then
+  # protophor's own book built into a site, as the site workflow builds it
+  # (which runs pagefind, one of the packages per architecture).
+  check:
+    needs: plugin
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: plugin
+          path: ${{ runner.temp }}
+      - name: protophor --version
+        env:
+          VERSION: ${{ needs.plugin.outputs.version }}
+        run: |
+          tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/plugin.tar"
+          out=$("$RUNNER_TEMP/plugin/bin/protophor" --version)
+          echo "$out"
+          [ "$(echo "$out" | head -n 1)" = "protophor $VERSION" ] || { echo "::error::protophor --version doesn't print protophor $VERSION"; exit 1; }
+      - name: protophor site
+        run: |
+          "$RUNNER_TEMP/plugin/bin/protophor" site --strict --base /protophor/ --out "$RUNNER_TEMP/site" --tree next
+          test -d "$RUNNER_TEMP/site/pagefind"
+
+  # The commit to the plugin branch, on a tag on main only.
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [plugin, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: on main
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
+      - uses: actions/download-artifact@v8
+        with:
+          name: plugin
+          path: ${{ runner.temp }}
+      - name: commit to the plugin branch
+        env:
+          VERSION: ${{ needs.plugin.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code origin refs/heads/plugin >/dev/null; then
+            git fetch --depth 1 origin plugin
+            git checkout --quiet -B plugin FETCH_HEAD
+          else
+            git checkout --quiet --orphan plugin
+          fi
+          git rm -rfq --ignore-unmatch .
+          git clean -fdxq
+          tar -xf "$RUNNER_TEMP/plugin.tar"
+          # -f: a package's own .gitignore must not leave its files out.
+          git add -f -A plugin
+          git commit --quiet -m "protophor v$VERSION: plugin/ from $GITHUB_SHA"
+          git tag "plugin-v$VERSION"
+          git push origin plugin "plugin-v$VERSION"

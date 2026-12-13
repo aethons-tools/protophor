@@ -1,0 +1,11 @@
+{
+  "name": "protophor",
+  "version": "0.1.0",
+  "description": "Write a repository's books and the requests that change them, with the spec board, and build their sites.",
+  "author": {
+    "name": "aethons-tools",
+    "url": "https://github.com/aethons-tools"
+  },
+  "homepage": "https://aethons-tools.github.io/protophor/",
+  "repository": "https://github.com/aethons-tools/protophor"
+}

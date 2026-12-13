@@ -1,6 +1,6 @@
 ---
-summary: "metafore's map, metafore/map.yml: its format (districts, their place and size, the pages and teams each covers, and the links), page labels in the tickets' page: form, the glob rule, the checks on it (bad-map, map-empty-district, map-uncovered-page), src/bookbuild/metafore/map.js's API, and the two files the team site publishes from it and the requests, map.json and requests.json."
-read_when: You are drawing or changing metafore/map.yml, a check reports bad-map, map-empty-district or map-uncovered-page, you are calling readMap or pageLabel, or you are reading or changing map.json, requests.json or a catalog.json page's label.
+summary: "metafore's map, metafore/map.yml: its format (districts, their place and size, the pages and teams each covers, and the links), page labels in the tickets' page: form, the glob rule, the checks on it (bad-map, bad-label, map-empty-district, map-uncovered-page), src/bookbuild/metafore/map.js's API, and the two files the team site publishes from it and the requests, map.json and requests.json."
+read_when: You are drawing or changing metafore/map.yml, a check reports bad-map, bad-label, map-empty-district or map-uncovered-page, you are calling readMap or pageLabel, or you are reading or changing map.json, requests.json or a catalog.json page's label.
 owns: the map's format (metafore/map.yml), page labels, the glob rule, the map's findings, src/bookbuild/metafore/map.js's API, and the shape of map.json and requests.json. Does NOT own how the status view draws the map or places tickets (the status view design, docs/superpowers/specs/2026-12-11-metafore-status-view-design.md), the request states in requests.json (metafore-requests.md), or the rest of the site (book-build.md).
 prereqs: metafore-requests.md; the status view design's §1, cove's docs/superpowers/specs/2026-12-11-metafore-status-view-design.md
 tier: leaf
@@ -50,6 +50,7 @@ so a district's `pages` match a ticket's labels without translation.
 It is the page's catalog id ([](book-build.md), "The catalog"):
 the front matter's `id`, or else the page's path without `.md`.
 A book's labels take its `book.yml`'s `label` in front, which is empty by default ([A page's label](protophor-plugin.md#a-pages-label)).
+A `label` ends in `/`, and has no space and none of `*`, `?`, `[` or `\`, so a glob never reads it as a pattern.
 Cove's architecture book sets `label: arch/`, so its labels are such as `arch/usage/jam/projects`,
 and protophor's sets `label: protophor/`, such as `protophor/book-build`.
 Cove's help book sets none, so its labels are the ids as they are,
@@ -74,6 +75,7 @@ A repository with no `map.yml` has none.
 | Code | Level | Meaning |
 |---|---|---|
 | `bad-map` | error | `map.yml` isn't valid YAML, a field is missing or of the wrong type, two districts share an id, or a link names no district. It fails the gate and the team site's build. |
+| `bad-label` | error | A book's `book.yml` has a `label` that isn't one ([Page labels](#page-labels)), at that `book.yml`. Its pages' labels go without it, so the map's findings on them follow from this one. It fails the gate. |
 | `map-empty-district` | info | A district whose `pages` match no page in the books. An `outside` district usually has none. |
 | `map-uncovered-page` | info | A page, at its file, that no district covers. |
 
@@ -85,7 +87,7 @@ A repository with no `map.yml` has none.
 `map` is the map with its defaults filled in, or `null` when there is no `map.yml` or it has an error;
 `problems` are the `bad-map` findings, `{level, code, line, message}`;
 `lines` is each district's line in `map.yml`.
-* `pageLabel(book, id)` returns a page's label from its book's `label` and its catalog id.
+* `pageLabel(label, id)` returns a page's label from its book's `label` and its catalog id.
 * `matches(glob, label)` says whether a label matches a glob.
 
 ## map.json and requests.json

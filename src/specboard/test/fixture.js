@@ -52,7 +52,7 @@ slots:
 export function fixture (t, { main = 'main', files = FILES, yml = null } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'specboard-'))
   t.after(() => rmSync(tmp, { recursive: true, force: true }))
-  const origin = join(tmp, 'origin.git')
+  const origin = join(tmp, 'cove.git')
   const seed = join(tmp, 'seed')
   git(tmp, 'init', '--quiet', '--bare', '-b', main, origin)
   git(tmp, 'init', '--quiet', '-b', main, seed)

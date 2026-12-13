@@ -91,7 +91,7 @@ main: main                        # the as-is branch: requests are written on it
 release: release                  # the released branch, Released on the site
 request_branch: manual/request-{id}
 site:
-  title: Jam books                # the team site's title; the repository's name by default
+  title: Jam books                # the team site's title; the repository's name (its origin's) by default
   customer:                       # omit for no customer site
     book: help                    # the book the customer site builds
     base: /app/manual/            # its path on its host
@@ -104,7 +104,9 @@ checks:
     repo_url: https://github.com/aethons-tools/cove/blob/main
 ```
 
-`main`, `release`, `request_branch`, and `checks` are `specboard.yml`'s keys, unchanged.
+`main`, `release`, `request_branch`, and `checks` are `specboard.yml`'s keys,
+but `checks.vale` has no default: `specboard.yml`'s was `scripts/vale.sh`.
+A repository that ran Vale without setting it sets `checks.vale: scripts/vale.sh` when it renames its file.
 `site` takes the place of what cove's scripts and the book build hard-code today:
 the team site's title, the customer book, its base, and its link back to the app.
 
@@ -112,9 +114,8 @@ the team site's title, the customer book, its base, and its link back to the app
 
 `book.yml` takes a `label`:
 the prefix of its pages' labels in a ticket's `page:` label.
-It's empty by default.
-Cove's architecture book sets `label: arch/`,
-which the book build gives today to any book named `architecture`.
+It's empty by default; otherwise it ends in `/` ([Page labels](metafore-map.md#page-labels)).
+Cove's architecture book sets `label: arch/`.
 Protophor's own architecture book sets `label: protophor/`,
 so `page:protophor/metafore-requests` and `page:arch/metafore-requests` can't be confused.
 

@@ -168,9 +168,10 @@ test('catalog strips the trailing slash of book.yml folders', () => {
 
 test('catalog reads book.yml\'s label, the prefix of its pages\' labels: none by default, and an error when it isn\'t one', () => {
   assert.equal(catalog(book({ 'book.yml': 'name: test\ntitle: Test book\nlabel: protophor/\n' })).book.label, 'protophor/')
-  for (const label of ['[x]', 'a b', '3']) {
+  assert.equal(catalog(book({ 'book.yml': 'name: test\ntitle: Test book\nlabel: ""\n' })).book.label, '')
+  for (const label of ['[x]', 'a b', '3', '[a/]', 'arch', '"arch*/"', 'a?/', 'a[b]/', '/', '"a\\\\b/"']) {
     const c = catalog(book({ 'book.yml': `name: test\ntitle: Test book\nlabel: ${label}\n` }))
     assert.equal(c.book.label, '', label)
-    assert.deepEqual(c.messages.filter((m) => /label/.test(m.message)).map((m) => m.message), ["book.yml's label is not a prefix of labels, such as arch/"], label)
+    assert.deepEqual(c.messages.filter((m) => /label/.test(m.message)).map((m) => m.message), ["book.yml's label is not a prefix of labels, ending in / with no space, *, ?, [ or \\, such as arch/"], label)
   }
 })

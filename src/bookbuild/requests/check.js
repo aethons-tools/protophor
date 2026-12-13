@@ -48,13 +48,14 @@ export function check (root) {
 // mapFindings returns the findings on root's metafore/map.yml: readMap's
 // errors (code 'bad-map'), and, at level 'info', each district whose pages
 // match no page in the books ('map-empty-district', at the district) and
-// each page that no district covers ('map-uncovered-page', at the page). A
-// repository with no map.yml has none.
+// each page that no district covers ('map-uncovered-page', at the page), and
+// bookPages' 'bad-label' errors. A repository with no map.yml has none.
 function mapFindings (root) {
   const { map, problems, lines } = readMap(root)
   const findings = problems.map((p) => ({ level: p.level, code: p.code, file: MAP, line: p.line, message: p.message }))
   if (!map) return findings
-  const pages = bookPages(root)
+  const { pages, messages } = bookPages(root)
+  findings.push(...messages)
   map.districts.forEach((d, i) => {
     if (!pages.some((p) => d.pages.some((g) => matches(g, p.label)))) {
       findings.push({ level: 'info', code: 'map-empty-district', file: MAP, line: lines[i], message: `district ${d.id} covers no page` })
@@ -69,17 +70,23 @@ function mapFindings (root) {
 }
 
 // bookPages returns each page of each book in root's metafore/books/ (a
-// folder with a book.yml), as {file: its path from root, label: pageLabel's}.
+// folder with a book.yml), as {file: its path from root, label: pageLabel's},
+// and a 'bad-label' finding for each book whose book.yml's label isn't one,
+// so its pages' labels, which go without it, aren't taken for the cause.
 function bookPages (root) {
   const dir = path.join(root, BOOKS)
-  if (!fs.existsSync(dir)) return []
+  if (!fs.existsSync(dir)) return { pages: [], messages: [] }
   const pages = []
+  const messages = []
   for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
     if (!e.isDirectory() || !fs.existsSync(path.join(dir, e.name, 'book.yml'))) continue
     const c = catalog(path.join(dir, e.name))
+    for (const m of c.messages) {
+      if (m.code === 'bad-label') messages.push({ level: m.level, code: m.code, file: `${BOOKS}/${e.name}/${m.file}`, line: m.line, message: m.message })
+    }
     for (const [p, page] of c.pages) pages.push({ file: `${BOOKS}/${e.name}/${p}`, label: pageLabel(c.book.label, page.id) })
   }
-  return pages
+  return { pages, messages }
 }
 
 // failed says whether findings fail the gate: whether any is an error.

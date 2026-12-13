@@ -15,9 +15,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# A push to main never cancels a deploy still running, as GitHub's Pages
+# starter workflow has it; a pull request's newer push cancels its build.
 concurrency:
   group: site-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -33,19 +35,9 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: src/package-lock.json
-      # The diagrams render with the headless Chrome that src/package.json's
-      # puppeteer pins, as the test workflow fetches it (manual-diagrams.md).
-      - name: headless Chrome
-        env:
-          VERSION: 157.0.8103.50
-          SHA256: 7bf0d41e424efd1d6281c4162993ab9dc5de92fac213c211614905a71c057d0f
-        run: |
-          zip="$RUNNER_TEMP/chrome.zip"
-          curl --fail --silent --show-error --location --retry 3 --output "$zip" \
-            "https://storage.googleapis.com/chrome-for-testing-public/$VERSION/linux64/chrome-headless-shell-linux64.zip"
-          echo "$SHA256  $zip" | sha256sum --check
-          unzip -q "$zip" -d "$RUNNER_TEMP/chrome"
-          sudo mv "$RUNNER_TEMP/chrome/chrome-headless-shell-linux64" /opt/chrome-headless-shell
+      # No headless Chrome: the book has no diagram yet, and a build with one
+      # and no Chrome fails. The first diagram brings the test workflow's
+      # headless Chrome step here too (manual-diagrams.md).
       # The book build's command line, which `protophor site` runs
       # (book-build.md, "The command line"): the checked-out tree as Next.
       # --base is the site's path on github.io, for its 404.html.

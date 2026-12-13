@@ -1,7 +1,7 @@
 ---
-summary: "Jam's book build (src/bookbuild/, shipped in the protophor plugin): the unified plugins that turn a Markdown page into HTML (request anchors rendered as the as-is text, or with requests applied and marked, with a Requests page), the page catalog and nav, the render API that the site and the spec board share, the two layouts (team and customer, neither with inline script or style), how versions and books are assembled into a site, the site's catalog.json that Jam's page links read, its tests, and the one-time conversion from AsciiDoc."
-read_when: You are changing how a book page renders, adding a Markdown extension or a layout, the book build fails on a page, the spec board's preview differs from the site, or you are converting a page from AsciiDoc.
-owns: src/bookbuild/ (its plugins, catalog, render API, layouts, site assembly, catalog.json and checks), its command line (cli.js), its tests, manual/tools/adoc-to-md.js and the conversion. Does NOT own the format (markdown-books.md), the versions and the Antora builds and commands (cove's manual.md), the team site, search's place in it and goal's changes (cove's manual-books.md), cove's builds of its books (cove's protophor.md), or diagrams (manual-diagrams.md).
+summary: "Jam's book build (src/bookbuild/, shipped in the protophor plugin): the unified plugins that turn a Markdown page into HTML (request anchors rendered as the as-is text, or with requests applied and marked, with a Requests page), the page catalog and nav, the render API that the site and the spec board share, the two layouts (team and customer, neither with inline script or style), how versions and books are assembled into a site, the site's catalog.json that Jam's page links read, and its tests."
+read_when: You are changing how a book page renders, adding a Markdown extension or a layout, the book build fails on a page, or the spec board's preview differs from the site.
+owns: src/bookbuild/ (its plugins, catalog, render API, layouts, site assembly, catalog.json and checks), its command line (cli.js) and its tests. Does NOT own the format (markdown-books.md), the versions and the Antora builds and commands (cove's manual.md), the team site, search's place in it and goal's changes (cove's manual-books.md), cove's builds of its books (cove's protophor.md), or diagrams (manual-diagrams.md).
 prereqs: markdown-books.md for the format; cove's decisions/0003-markdown-books.md for why Jam has its own
 tier: leaf
 updated: 2026-12-13
@@ -66,7 +66,8 @@ and the customer build leaves it out, so neither warns.
 ## The site
 
 `src/bookbuild/site.js` writes a site from a list of books, each with the branches to build and the version each branch is.
-A repository runs it as `protophor site`, with its books and branches from `protophor.yml` ([](protophor-plugin.md)).
+A repository runs it as `protophor site`, with its books, the folders under `metafore/books/` that hold a `book.yml`,
+and its branches and site from `protophor.yml` ([](protophor-plugin.md)).
 
 * **Versions**: each branch builds on its own into `<book>/<version>/`.
 A book missing from a branch, or a branch that isn't there, is skipped, with a warning;
@@ -74,7 +75,8 @@ a book that is there but can't be read (a bad `book.yml`, a git error) is an err
 * **Layouts** (`src/bookbuild/layouts/`) are plain functions from a rendered page and its nav to a whole HTML page,
 with one style sheet, `src/bookbuild/ui/book.css`, shared by both layouts and the spec board's preview.
 The team layout has the book switcher, the version switcher, the **Next** and **Goal** banners, and search.
-The customer layout has the page, the nav, and links back into Jam, as `manual/ui/` does today.
+The customer layout has the page and the nav,
+and a link back at the top of each page when `protophor.yml` sets `site.customer.back`.
 A layout loads its scripts as files from the site, never inline:
 both load `book.js`, for the light and dark theme switch and collapsible sections in the nav.
 * **The start page** of each book is its first nav entry, and the site opens on Released.
@@ -162,35 +164,3 @@ the requests applied, on `test/fixture-requests-overlay/` (`test/requests-overla
 the request commands' command line (`test/requests-cli.test.js`),
 the map, its checks, `map.json`, `requests.json` and the pages' labels (`test/map.test.js`),
 and the check for inline script and style.
-
-## Converting from AsciiDoc
-
-`node manual/tools/adoc-to-md.js <book>` converts a book in place, once:
-
-* Each page's text goes through `downdoc` (pinned in `src/package.json`),
-then a fix-up pass for what `downdoc` doesn't do:
-header attributes become front matter,
-`Term::` lists become definition lists,
-`ifdef::internal[]`, `[.internal]`, and `NOTE:` become directives,
-change marks become change directives,
-`[mermaid]` blocks become fences,
-`//` comment lines become `<!-- … -->` comments,
-and `xref:` targets become relative links to `.md` files,
-with each explicit id turned into its heading's slug.
-* Mentions of the retired `docs-asciidoc.adoc` point at `markdown-books.adoc`,
-and the audit flags in `AGENTS.md` become those in [Auditing the architecture book](markdown-books.md#auditing-the-architecture-book).
-* Every mention of an old page path, `docs/modules/ROOT/pages/<path>.adoc` or `manual/modules/<area>/pages/<path>.adoc`,
-becomes the new path, in the pages and in every other file of the repository:
-`AGENTS.md`, code comments, scripts, and `protophor.yml`.
-* `antora.yml` becomes `book.yml`, and each `nav.adoc` a `nav.md`.
-The manual's pages move from `manual/modules/<area>/pages/` to `manual/book/<area>/` (the `ROOT` area's to `manual/book/`),
-and the architecture book's from `metafore/books/architecture/` to `docs/`.
-Images and attachments move beside them.
-* It lists, for a person to finish by hand:
-each mention of an old path it couldn't rewrite,
-each table that doesn't fit a GitHub table,
-each explicit id with no heading,
-and each AsciiDoc construct it left as text.
-
-Each converted page is then reviewed rendered, side by side with its AsciiDoc page on the team site.
-The tool stays until `goal` is converted too ([ADR 0003: Markdown books](https://aethons-tools-jam.pages.dev/architecture/next/decisions/0003-markdown-books.html)), then it is removed.

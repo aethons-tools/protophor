@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { DEFAULTS, load, parseConfig } from '../config.js'
+import { execFileSync } from 'node:child_process'
+import { DEFAULTS, load, parseConfig, repoName } from '../config.js'
 
 // repo is a folder named name holding files.
 function repo (t, files = {}, name = 'books') {
@@ -28,7 +29,7 @@ test('with no protophor.yml, or an empty one, every key takes its default: no ch
   assert.deepEqual(parseConfig(''), NONE)
   assert.deepEqual(parseConfig('# nothing\n'), NONE)
   assert.deepEqual(DEFAULTS, NONE)
-  // The team site's title is the repository's name.
+  // The team site's title is the repository's name: its folder's without an origin.
   assert.deepEqual(load(repo(t, {}, 'docs-repo')), { ...NONE, site: { title: 'docs-repo', customer: null } })
 })
 
@@ -95,4 +96,20 @@ test('protophor.yml refuses unknown keys, the keys it no longer reads, and value
 test('a repository that still has a specboard.yml, and no protophor.yml, is told to rename it', (t) => {
   assert.throws(() => load(repo(t, { 'specboard.yml': 'main: trunk\n' })), /specboard\.yml: protophor\.yml replaces it/)
   assert.equal(load(repo(t, { 'specboard.yml': 'main: trunk\n', 'protophor.yml': 'main: next\n' })).main, 'next')
+})
+
+test('the repository\'s name is its origin\'s, not the checkout\'s folder\'s', (t) => {
+  for (const [url, name] of [
+    ['https://github.com/aethons-tools/protophor.git', 'protophor'],
+    ['https://github.com/aethons-tools/protophor', 'protophor'],
+    ['git@github.com:aethons-tools/protophor.git', 'protophor'],
+    ['/srv/git/books.git/', 'books'],
+  ]) {
+    const root = repo(t, {}, 'workspace')
+    execFileSync('git', ['-C', root, 'init', '--quiet'])
+    execFileSync('git', ['-C', root, 'remote', 'add', 'origin', url])
+    assert.equal(repoName(root), name, url)
+    assert.equal(load(root).site.title, name, url)
+  }
+  assert.equal(repoName(repo(t, {}, 'p3')), 'p3')
 })

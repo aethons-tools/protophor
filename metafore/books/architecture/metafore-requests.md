@@ -144,7 +144,7 @@ Level `error` is what makes the format unreadable, and fails the gate;
 | `not-after` | decision | See [After](#after). |
 | `after-cycle` | decision | See [After](#after). |
 
-Check also reports the map's findings, `bad-map` and two at level `info` ([](metafore-map.md)).
+Check also reports the map's findings, `bad-map`, `bad-label` and two at level `info` ([](metafore-map.md)).
 After-blocked isn't a finding: it settles itself when the earlier request lands, unless its `after` goes round, which `after-cycle` reports.
 A new page's path isn't checked against the books.
 
@@ -189,7 +189,7 @@ Its tests are `src/bookbuild/test/requests-edit.test.js`.
 
 Each is `node src/bookbuild/requests/cli.js <command> [--root <dir>] …`, or `protophor request <command> …` in cove,
 run from a repository's root by default, and exits 1 when it refuses or fails, saying why, and 2 on a bad command line.
-The gate's `requests check` step runs `protophor request check`.
+A repository's gate runs `protophor request check`, as cove's `requests check` step does; protophor's workflows don't yet.
 
 | Command line | What it does |
 |---|---|

@@ -64,6 +64,9 @@ When the server starts, it adds back the worktree of each open request that lost
 ## The screen
 
 The screen follows [the whiteboard prototype](attachments/specboard-prototype.html).
+Its URL names the open request and page, `?request=<id>&page=<file>`:
+a reload or a shared link opens them, and the first request when it names none that is open;
+opening a page or another request adds a history entry, so **Back** returns to the one before.
 
 ![The whiteboard with a request open: the pages, the page rendered with the request applied, and a change's panel](images/specboard-request.png)
 
@@ -80,6 +83,7 @@ then the pages no nav lists,
 each page indented by its nav depth and labelled as the book's nav shows it:
 the nav entry's text, else the page's title, else its filename;
 with its path in the book as the tooltip.
+The tree stays where it is scrolled to: opening a page only marks it, and the tree is built again only when its pages change.
 A book that doesn't load shows why under its title, with no pages: a `book.yml` that doesn't parse, say.
 A page the request adds is flagged `+`, a page the request changes `●`,
 and the pages it removes are listed, struck through, under **Removed** at the end of their book.

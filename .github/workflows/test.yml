@@ -45,7 +45,8 @@ jobs:
             src/cli/package-lock.json
       # The spec board's site test renders a diagram with the studio kit's
       # headless Chrome, /opt/chrome-headless-shell (it unsets JAM_BROWSER),
-      # and in CI fails when it isn't drawn:
+      # and in CI fails when it isn't drawn; its screen test drives the
+      # screen in it:
       # the chrome-headless-shell that src/package.json's puppeteer pins,
       # sha256-verified, as cove's standards/scripts/browser.sh fetches it.
       - name: headless Chrome

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { prune } from '../src/preview.js'
+import { bookbuild } from '../src/render.js'
 import { createApp } from '../src/server.js'
 import * as requests from '../src/requests.js'
 import { load as loadUI } from '../src/ui.js'
@@ -102,6 +103,44 @@ test('a page of a book whose book.yml does not parse says so', { timeout: 60_000
   assert.equal(out.status, 422)
   assert.match(out.body.error, /^architecture\/book\.yml: /)
   assert.equal((await call('POST', '/api/requests/COV-1/render', { file: 'help/index.md' })).status, 200)
+})
+
+test('a render during a sync answers from the books the last sync read, and the sync\'s end moves the generation', { timeout: 60_000 }, async (t) => {
+  // The book build loads at the start of each sync: held, it holds the sync.
+  let hold = null
+  const load = async () => { await hold; return bookbuild() }
+  const { call, app } = await serve(t, { preview: { load } })
+  const before = await render(call, 'architecture/manual.md')
+  const catalog = await app.preview.catalog('COV-1')
+  let release
+  hold = new Promise((resolve) => { release = resolve })
+  const synced = catalog.sync()
+  assert.equal(catalog.syncing, true)
+  const during = await render(call, 'architecture/INDEX.md')
+  assert.equal(catalog.syncing, true)
+  assert.equal(during.generation, before.generation)
+  assert.equal(during.title, 'Index')
+  release()
+  await synced
+  assert.equal(catalog.syncing, false)
+  assert.equal((await render(call, 'architecture/INDEX.md')).generation, before.generation + 1)
+})
+
+test('a page rendered again at the same generation comes from the renders kept; a sync moves it', { timeout: 60_000 }, async (t) => {
+  const { call, app } = await serve(t)
+  const first = await render(call, 'architecture/INDEX.md')
+  // A page's text changed under the catalog, which no render reads until the
+  // generation moves.
+  const catalog = await app.preview.catalog('COV-1')
+  const page = catalog.page('architecture/INDEX.md')
+  page.catalog.pages.get(page.path).text = '---\n---\n# Other\n'
+  assert.deepEqual(await render(call, 'architecture/INDEX.md'), first)
+  // With diagrams asked for, it is another render.
+  assert.equal((await render(call, 'architecture/INDEX.md', { diagrams: true })).title, 'Other')
+  await catalog.sync()
+  const after = await render(call, 'architecture/INDEX.md')
+  assert.equal(after.generation, first.generation + 1)
+  assert.equal(after.title, 'Other')
 })
 
 test('a page\'s mermaid fence is a draft until asked for, then renders after the worker warms it', { timeout: 60_000 }, async (t) => {

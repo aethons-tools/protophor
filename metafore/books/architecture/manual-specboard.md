@@ -121,6 +121,12 @@ so links and images, the request's new ones included, resolve as the build with 
 The server updates the catalog when a page, slot, image or attachment is added, removed or renamed,
 by **New page**, **Remove**, a change, a dropped image, or on disk,
 so a link to a new page resolves at once.
+An update reads again only the books whose files or pages changed.
+It tells a file's change from its own links to the file by the file's size and modification time,
+so its links don't start another update.
+A click renders from the catalog as the last update read it, without waiting for one under way,
+and the page renders again when that update ends.
+The server keeps a request's renders until its catalog changes, so a page shown again comes at once.
 
 The server renders the open page with the request applied and marked,
 with the book build's `render`, the function and plugins the site uses ([Rendering a page](book-build.md#rendering-a-page)),

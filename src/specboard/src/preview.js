@@ -17,6 +17,9 @@ import * as ui from './ui.js'
 // The rendered diagrams a request's catalog keeps: each diagram adds one, so
 // the oldest go.
 const KEEP_DIAGRAMS = 200
+// The renders a request keeps, for a page shown again before its catalog
+// moves.
+const KEEP_RENDERS = 50
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.html': 'text/html; charset=utf-8', '.pdf': 'application/pdf' }
 const UI_TYPES = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.svg': 'image/svg+xml', '.png': 'image/png' }
 
@@ -42,6 +45,7 @@ export function prune (files, html, keep = KEEP_DIAGRAMS) {
 
 export function mount (app) {
   const catalogs = new Map() // request id → Promise<Catalog>
+  const renders = new Map() // request id → {generation, pages: key → render}
   app.preview = { catalog: (id) => catalogOf(id) }
 
   function catalogOf (id) {
@@ -60,6 +64,7 @@ export function mount (app) {
   function drop ({ id }) {
     const c = catalogs.get(id)
     catalogs.delete(id)
+    renders.delete(id)
     c?.then((c) => c.close(), () => {})
   }
 
@@ -125,11 +130,32 @@ export function mount (app) {
   // from rendering, and mermaid whether the page has any. left is why the
   // request renders as-is (overlay left it out), or null; generation counts
   // the catalog's reads, for the screen to render again when it moves.
+  // A render doesn't wait for a sync under way: it renders the books the
+  // last one read, and the sync's end tells the screen the new generation
+  // (watch, resync). A page rendered before at the same generation, and
+  // with diagrams as asked, comes from renders.
   app.route('POST', '/api/requests/:id/render', async ({ params, body }) => {
     await app.worktree(params.id)
     if (typeof body.file !== 'string') throw new app.HTTPError(400, 'the body needs a file')
     const catalog = await catalogOf(params.id)
-    await catalog.settled()
+    const generation = catalog.generation
+    const key = `${body.diagrams ? 'diagrams' : 'draft'}:${body.file}`
+    let kept = renders.get(params.id)
+    if (kept?.generation !== generation) renders.set(params.id, kept = { generation, pages: new Map() })
+    const hit = kept.pages.get(key)
+    if (hit) return hit
+    const out = await renderPage(params.id, catalog, body)
+    // A render an error kept from drawing its diagrams is not kept, so the
+    // next asks again; nor one the catalog moved under.
+    if ((out.diagrams === 'draft' || out.diagrams === 'rendered') && catalog.generation === generation && renders.get(params.id) === kept) {
+      kept.pages.set(key, out)
+      if (kept.pages.size > KEEP_RENDERS) kept.pages.delete(kept.pages.keys().next().value)
+    }
+    return out
+  })
+
+  async function renderPage (id, catalog, body) {
+    const generation = catalog.generation
     if (catalog.unavailable) throw new app.HTTPError(503, `the book build did not load (fix it, then restart the whiteboard): ${catalog.unavailable}`)
     if (catalog.error(body.file)) throw new app.HTTPError(422, catalog.error(body.file))
     const page = catalog.page(body.file)
@@ -154,9 +180,9 @@ export function mount (app) {
       out = await renderMarkdown(page.catalog, path, { overlay })
     }
     if (state === 'rendered') prune(page.catalog.files, out.html)
-    const left = catalog.left && `${params.id} renders as-is: ${(LEFT[catalog.left.reason] ?? (() => catalog.left.reason))(catalog.left.with)}`
+    const left = catalog.left && `${id} renders as-is: ${(LEFT[catalog.left.reason] ?? (() => catalog.left.reason))(catalog.left.with)}`
     const source = catalog.source(body.file)
-    const own = await readFile(join(requests.worktree(app.root, params.id), ...source.split('/')), 'utf8').catch(() => '')
+    const own = await readFile(join(requests.worktree(app.root, id), ...source.split('/')), 'utf8').catch(() => '')
     const sources = { p: own }
     for (const m of out.html.matchAll(/data-place="s:([^/"]+)\/([^:"]+):/g)) {
       const text = catalog.requests.get(unescapeAttr(m[1]))?.slots.get(unescapeAttr(m[2]))?.text
@@ -166,8 +192,8 @@ export function mount (app) {
     const anchors = model.findAnchors(own).anchors
       .filter((a) => !catalog.titles.has(a.req))
       .map((a) => ({ req: a.req, slot: a.id, kind: a.kind, start: a.start, end: a.end }))
-    return { title: out.title, html: out.html, url, unresolved: out.unresolved, messages: out.messages, diagrams: state, mermaid, left, generation: catalog.generation, source, sources, anchors, added: catalog.added.get(body.file) ?? null }
-  })
+    return { title: out.title, html: out.html, url, unresolved: out.unresolved, messages: out.messages, diagrams: state, mermaid, left, generation, source, sources, anchors, added: catalog.added.get(body.file) ?? null }
+  }
 
   // GET ?url=<site URL> names the page published there: {file}, or {file: null}.
   app.route('GET', '/api/requests/:id/page-at', async ({ params, query }) => {

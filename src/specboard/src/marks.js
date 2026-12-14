@@ -361,10 +361,20 @@ export function mount (app) {
           const more = m.anchors.some((x) => x.req === id && x.id !== slot && x.place.req === other)
           if (!more) r.after = r.after.filter((x) => x !== other)
           edit.writeRequest(r)
+          let was
           await sync.updateRequest(id, (o) => {
             const s = o.slots.get(a.place.slot)
-            if (s?.text !== undefined) s.text = edit.dropAnchor(s.text, id, slot)
+            if (s?.text === undefined) return
+            was = s.text
+            s.text = edit.dropAnchor(s.text, id, slot)
           }, by, { req: other })
+          // Should request.yml fail to write after, other's slot text goes back.
+          if (was !== undefined) {
+            undo = () => sync.updateRequest(id, (o) => {
+              const s = o.slots.get(a.place.slot)
+              if (s) s.text = was
+            }, by, { req: other })
+          }
         } else if (a?.place.page) {
           const page = `${BOOKS}/${a.place.page}`
           const abs = wtFile(wt, page)

@@ -112,4 +112,12 @@ test('the repository\'s name is its origin\'s, not the checkout\'s folder\'s', (
     assert.equal(load(root).site.title, name, url)
   }
   assert.equal(repoName(repo(t, {}, 'p3')), 'p3')
+  // A folder inside a checkout isn't that checkout: its origin isn't the folder's.
+  const outer = repo(t, {}, 'workspace')
+  execFileSync('git', ['-C', outer, 'init', '--quiet'])
+  execFileSync('git', ['-C', outer, 'remote', 'add', 'origin', 'https://github.com/aethons-tools/outerrepo.git'])
+  const inner = path.join(outer, 'inner')
+  fs.mkdirSync(inner)
+  assert.equal(repoName(inner), 'inner')
+  assert.equal(load(inner).site.title, 'inner')
 })

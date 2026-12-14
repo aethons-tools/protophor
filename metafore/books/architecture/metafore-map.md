@@ -50,7 +50,8 @@ so a district's `pages` match a ticket's labels without translation.
 It is the page's catalog id ([](book-build.md), "The catalog"):
 the front matter's `id`, or else the page's path without `.md`.
 A book's labels take its `book.yml`'s `label` in front, which is empty by default ([A page's label](protophor-plugin.md#a-pages-label)).
-A `label` ends in `/`, and has no space and none of `*`, `?`, `[` or `\`, so a glob never reads it as a pattern.
+A `label` is one or more parts, each ending in `/`, none of them empty, `.` or `..`, such as `arch/` or `a/b/`.
+It has no space and none of `*`, `?`, `[` or `\`, so a glob never reads it as a pattern.
 Cove's architecture book sets `label: arch/`, so its labels are such as `arch/usage/jam/projects`,
 and protophor's sets `label: protophor/`, such as `protophor/book-build`.
 Cove's help book sets none, so its labels are the ids as they are,
@@ -70,12 +71,12 @@ So `arch/usage/jam/*` matches `arch/usage/jam/projects` but not `arch/usage/jam-
 ## The findings
 
 Check (`protophor request check`, [](metafore-requests.md)) reports these on the map, in `metafore/map.yml` unless the table says otherwise.
-A repository with no `map.yml` has none.
+A repository with no `map.yml` has none of them but `bad-label`.
 
 | Code | Level | Meaning |
 |---|---|---|
 | `bad-map` | error | `map.yml` isn't valid YAML, a field is missing or of the wrong type, two districts share an id, or a link names no district. It fails the gate and the team site's build. |
-| `bad-label` | error | A book's `book.yml` has a `label` that isn't one ([Page labels](#page-labels)), at that `book.yml`. Its pages' labels go without it, so the map's findings on them follow from this one. It fails the gate. |
+| `bad-label` | error | A book's `book.yml` has a `label` that isn't one ([Page labels](#page-labels)), at that `book.yml`. Its pages' labels go without it, so the map's findings on them follow from this one. It fails the gate, with or without a `map.yml`. |
 | `map-empty-district` | info | A district whose `pages` match no page in the books. An `outside` district usually has none. |
 | `map-uncovered-page` | info | A page, at its file, that no district covers. |
 

@@ -49,13 +49,14 @@ export function check (root) {
 // errors (code 'bad-map'), and, at level 'info', each district whose pages
 // match no page in the books ('map-empty-district', at the district) and
 // each page that no district covers ('map-uncovered-page', at the page), and
-// bookPages' 'bad-label' errors. A repository with no map.yml has none.
+// bookPages' 'bad-label' errors. A repository with no map.yml has only the
+// 'bad-label' errors.
 function mapFindings (root) {
   const { map, problems, lines } = readMap(root)
   const findings = problems.map((p) => ({ level: p.level, code: p.code, file: MAP, line: p.line, message: p.message }))
-  if (!map) return findings
   const { pages, messages } = bookPages(root)
   findings.push(...messages)
+  if (!map) return findings
   map.districts.forEach((d, i) => {
     if (!pages.some((p) => d.pages.some((g) => matches(g, p.label)))) {
       findings.push({ level: 'info', code: 'map-empty-district', file: MAP, line: lines[i], message: `district ${d.id} covers no page` })

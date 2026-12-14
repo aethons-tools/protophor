@@ -1,5 +1,5 @@
 // Markdown highlighting for CodeMirror: a line-oriented stream language for
-// what a Markdown book page holds (markdown-books.adoc): front matter,
+// what a Markdown book page holds (markdown-books.md): front matter,
 // headings, fences, directives (:::note, ::change), lists, quotes, tables,
 // comments, and the inline marks in a paragraph.
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from '@codemirror/language'

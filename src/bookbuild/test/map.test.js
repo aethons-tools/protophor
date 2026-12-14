@@ -180,10 +180,12 @@ describe('check: the map', () => {
     assert.deepEqual(codes(root).filter((c) => c[0] === 'error').map((c) => c.slice(0, 3)), [['error', 'bad-map', 'metafore/map.yml']])
   })
 
-  test('no map.yml: no map findings', () => {
+  test('no map.yml: no map findings, but a book.yml label that isn\'t one still fails the check', () => {
     const root = repo()
     fs.rmSync(path.join(root, 'metafore/map.yml'))
     assert.deepEqual(codes(root), [])
+    fs.writeFileSync(path.join(root, 'metafore/books/architecture/book.yml'), 'name: architecture\ntitle: Architecture\nlabel: arch\n')
+    assert.deepEqual(check(root).filter((f) => f.code === 'bad-label').map((f) => [f.level, f.code, f.file]), [['error', 'bad-label', 'metafore/books/architecture/book.yml']])
   })
 })
 

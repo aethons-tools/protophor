@@ -124,6 +124,12 @@ and reports each request left out as a warning.
 `overlay.js` renders the marks in both layouts, each naming its request, as a change site does:
 a request's blocks in an `<ins>`, the blocks it removes struck through in a `<del>`,
 and its text in a line in an `<ins>` with the request as its title.
+In the marked text, a bracket or backslash in a request's text in a line that would end the mark early
+is written as a character reference, `&#91;`, `&#93;` or `&#92;`, which the text applied turns back.
+A code span or an autolink that holds one stays outside the mark instead, as it would show the reference as written.
+The text applied turns back a reference that the request's text holds as written too, which is a limit:
+the text `&#91;x&#93;(y)` shows as `[x](y)` in the marked view, but is a link on the page applied.
+Write `\[x\](y)` instead.
 A book needs to be in `metafore/books/` to take requests.
 
 Each version built with requests applied gets a **Requests** page, `requests.md`, first in its nav;

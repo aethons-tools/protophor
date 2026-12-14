@@ -61,7 +61,7 @@ export default function diagrams ({ catalog, path: page, diagrams: options = {} 
     const chrome = browser(options.kit_browser ?? KIT_BROWSER)
     for (const { node, parent } of fences) {
       const replace = (...nodes) => parent.children.splice(parent.children.indexOf(node), 1, ...nodes)
-      const alt = altOf(node.meta)
+      const alt = altOf(node.meta, String(file.value ?? '').slice(node.position?.start.offset ?? 0).split('\n')[0])
       if (alt === CUT) {
         error(file, node, 'a mermaid fence\'s alt can\'t hold its own quote: put a " inside alt=\'…\', or a \' inside alt="…"')
         continue
@@ -93,11 +93,14 @@ export default function diagrams ({ catalog, path: page, diagrams: options = {} 
 }
 
 // altOf returns the alt="…" (or alt='…') in a fence's meta, or CUT when a
-// quote of its own ends it early (Markdown has already read `\"` as `"`).
+// quote of its own ends it early. Markdown has already read `\"` as `"`, so
+// the fence's first line as written, line, says whether one was escaped:
+// `alt="A \" b=\"c\""` reads as alt="A " and a well-formed b="c".
 const CUT = Symbol('cut')
-function altOf (meta) {
+function altOf (meta, line = '') {
   const m = (meta ?? '').match(/(?:^|\s)alt=(?:"([^"]*)"|'([^']*)')(\S?)/)
   if (m?.[3]) return CUT
+  if (/(?:^|\s)alt=(?:"[^"]*\\"|'[^']*\\')/.test(line)) return CUT
   return (m?.[1] ?? m?.[2] ?? '').trim()
 }
 

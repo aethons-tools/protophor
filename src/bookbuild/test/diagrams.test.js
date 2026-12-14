@@ -101,6 +101,9 @@ describe('diagrams', () => {
         [[5, 'a mermaid fence\'s alt can\'t hold its own quote: put a " inside alt=\'…\', or a \' inside alt="…"']], fence)
       assert.deepEqual(r.files, [])
     }
+    // An escaped backslash before the closing quote is no escaped quote.
+    const slash = await one('```mermaid alt="C:\\\\"\ngraph LR\n```')
+    assert.deepEqual(level(slash.r, 'error'), [])
     const { r } = await one('```mermaid alt=\'Say "hi" to B\'\ngraph LR\n```')
     assert.deepEqual(r.messages, [])
     assert.match(r.html, /alt="Say &#x22;hi&#x22; to B"|alt="Say &quot;hi&quot; to B"/)

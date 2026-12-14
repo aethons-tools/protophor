@@ -185,6 +185,7 @@ plan ends there.
       // An autolink reads no character reference: it stays outside, as a code span does.
       ['see <http://a/]> x', ':overlay[see ]{req=R}<http://a/]>:overlay[ x]{req=R}'],
       ['see <http://a/[b]> x', ':overlay[see <http://a/[b]> x]{req=R}'],
+      ['see [a](<http://x/]>) y', ':overlay[see [a](<http://x/&#93;>) y]{req=R}'],
       // In a destination, a title or HTML, the text applied turns it back too.
       ['see [a](http://x/] "t ]")', ':overlay[see [a](http://x/&#93; "t &#93;")]{req=R}'],
       ['see ![a](i.png "t ]")', ':overlay[see ![a](i.png "t &#93;")]{req=R}'],

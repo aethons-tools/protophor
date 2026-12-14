@@ -100,7 +100,7 @@ const CUT = Symbol('cut')
 function altOf (meta, line = '') {
   const m = (meta ?? '').match(/(?:^|\s)alt=(?:"([^"]*)"|'([^']*)')(\S?)/)
   if (m?.[3]) return CUT
-  if (/(?:^|\s)alt=(?:"[^"]*\\"|'[^']*\\')/.test(line)) return CUT
+  if (/(?:^|\s)alt=(?:"(?:[^"\\]|\\[^"])*\\"|'(?:[^'\\]|\\[^'])*\\')/.test(line)) return CUT
   return (m?.[1] ?? m?.[2] ?? '').trim()
 }
 

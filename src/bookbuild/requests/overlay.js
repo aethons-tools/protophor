@@ -307,7 +307,8 @@ function rawSpans (text) {
   for (let i = 0; i < text.length; i++) {
     AUTOLINK.lastIndex = i
     if (text[i] === '\\') i++
-    else if (text[i] === '<' && AUTOLINK.test(text)) {
+    // A link's destination in <>, after ](, is no autolink.
+    else if (text[i] === '<' && !text.slice(0, i).endsWith('](') && AUTOLINK.test(text)) {
       spans.push([i, AUTOLINK.lastIndex])
       i = AUTOLINK.lastIndex - 1
     } else if (text[i] === '`') {

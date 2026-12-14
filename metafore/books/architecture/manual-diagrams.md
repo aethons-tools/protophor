@@ -49,4 +49,5 @@ keyed by the source and `mmdc`'s version,
 so an unchanged diagram never starts Chrome.
 No rendered diagram is committed: the source in the page is the only copy.
 * **Tests**: the book build's tests (`src/bookbuild/test/diagrams.test.js`) render diagrams with a stub `mmdc`;
-the spec board's `site` test (`src/specboard/test/cli.test.js`) renders them with the real one, in the test workflow.
+the spec board's `site` test (`src/specboard/test/cli.test.js`) renders one with the real `mmdc` and the kit's Chrome,
+and asserts that it is drawn as an image, not the note: in the test workflow, and wherever that Chrome is.

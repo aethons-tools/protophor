@@ -14,7 +14,7 @@ open only that doc, and stop when you have enough.
 | Doc | Read when |
 | --- | --- |
 | [](protophor-plugin.md) | You are changing what the protophor plugin holds, releasing it, adding protophor to a role or to a repository, writing or reading protophor.yml, or a studio has no protophor command or skill. |
-| [](markdown-books.md) | You are writing or converting a page of a Markdown book, setting up a repository's Markdown book, adding a page, an area or an image to a book, marking content team-only or a goal change, or changing what the book build accepts. Or you are running the docs-audit checker on the architecture book. |
+| [](markdown-books.md) | You are writing a page of a Markdown book, setting up a repository's Markdown book, adding a page, an area or an image to a book, marking content team-only or a goal change, or changing what the book build accepts. Or you are running the docs-audit checker on the architecture book. |
 | [](book-build.md) | You are changing how a book page renders, adding a Markdown extension or a layout, the book build fails on a page, or the spec board's preview differs from the site. |
 | [](manual-diagrams.md) | You are drawing a diagram in a book, a build fails on a mermaid block, you are bumping mmdc, puppeteer or the pinned Chrome, or a books build can't find a headless Chrome. |
 | [](metafore-requests.md) | You are writing or reviewing a request, running `protophor request` (apply, remove, check, overlay), writing a request command (apply, remove, check, overlay) or the view's checklist, calling requests/model.js, or a request is reported in conflict, stale, after-blocked or with a slot with no anchor. |

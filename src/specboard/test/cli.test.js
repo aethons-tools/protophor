@@ -1,6 +1,6 @@
 // The spec whiteboard's commands from source (bin/specboard.js): new, open,
-// serve, and the book build's, build and site. test/dist.test.js runs them
-// from bin/specboard.
+// serve, and the book build's, build and site. src/cli/test/dist.test.js runs
+// them from the protophor executable, as `protophor board`.
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
@@ -13,9 +13,13 @@ import { FILES, fixture, git } from './fixture.js'
 const BIN = fileURLToPath(new URL('../bin/specboard.js', import.meta.url))
 const skip = !existsSync(fileURLToPath(new URL('../../node_modules/unified/', import.meta.url))) && 'no manual/node_modules: run npm ci in manual/'
 const INDEX = 'metafore/books/architecture/INDEX.md'
+// The kit's headless Chrome, which the test workflow fetches: in CI, the
+// site test asserts a diagram really renders with it.
+const KIT = '/opt/chrome-headless-shell/chrome-headless-shell'
 
 // specboard runs bin/specboard.js with args, as `just specboard` does, from
-// another folder; no headless Chrome, so a diagram is a note.
+// another folder, without $JAM_BROWSER: a diagram renders with the kit's
+// headless Chrome (KIT), and is a note where there is none.
 export function specboard (args, { bin = [process.execPath, BIN], cwd } = {}) {
   const env = { ...process.env }
   delete env.JAM_BROWSER
@@ -81,6 +85,12 @@ test('site writes the books from release and main: the team site, and the custom
   assert.deepEqual(catalog.books.find((b) => b.name === 'architecture').versions.map((v) => v.name), ['released', 'next'])
   assert.match(readFileSync(join(out, 'architecture/released/INDEX.html'), 'utf8'), /Released\./)
   assert.match(readFileSync(join(out, 'architecture/next/INDEX.html'), 'utf8'), /The working tree\./)
+  // The diagram is an image, drawn by the real mmdc and Chrome, not a note.
+  if (process.env.CI || existsSync(KIT)) {
+    const diagram = /<img src="(_diagrams\/[0-9a-f]+\.svg)" alt="A to B"/.exec(readFileSync(join(out, 'architecture/next/manual-diagrams.html'), 'utf8'))?.[1]
+    assert.ok(diagram, 'manual-diagrams.html has no rendered diagram')
+    assert.match(readFileSync(join(out, 'architecture/next', diagram), 'utf8'), /<svg[^>]*>[\s\S]*A[\s\S]*B/)
+  }
   // With no protophor.yml, the team site's title is the repository's name,
   // and there is no customer site.
   assert.match(readFileSync(join(out, 'architecture/next/INDEX.html'), 'utf8'), /<a class="brand" href="\.\.\/\.\.\/index\.html">cove<\/a>/)

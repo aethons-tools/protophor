@@ -181,7 +181,15 @@ plan ends there.
       ['see [the doc](a.md)', ':overlay[see [the doc](a.md)]{req=R}'],
       ['\\[1\\]', ':overlay[\\[1\\]]{req=R}'],
       ['use `[a]` here', ':overlay[use `[a]` here]{req=R}'],
-      ['use `a]` here', ':overlay[use ]{req=R}`a]`:overlay[ here]{req=R}']
+      ['use `a]` here', ':overlay[use ]{req=R}`a]`:overlay[ here]{req=R}'],
+      // An autolink reads no character reference: it stays outside, as a code span does.
+      ['see <http://a/]> x', ':overlay[see ]{req=R}<http://a/]>:overlay[ x]{req=R}'],
+      ['see <http://a/[b]> x', ':overlay[see <http://a/[b]> x]{req=R}'],
+      ['see [a](<http://x/]>) y', ':overlay[see [a](<http://x/&#93;>) y]{req=R}'],
+      // In a destination, a title or HTML, the text applied turns it back too.
+      ['see [a](http://x/] "t ]")', ':overlay[see [a](http://x/&#93; "t &#93;")]{req=R}'],
+      ['see ![a](i.png "t ]")', ':overlay[see ![a](i.png "t &#93;")]{req=R}'],
+      ['a <span title="]">b</span>', ':overlay[a <span title="&#93;">b</span>]{req=R}']
     ]) {
       const root = repo(Object.fromEntries([
         ['metafore/books/b/a.md', page('Text :mf-insert{req=R id=1} end.')],
@@ -191,6 +199,16 @@ plan ends there.
       assert.ok(o.marked.get('b/a.md').includes(`Text ${want} end.`), slot)
       assert.ok(o.pages.get('b/a.md').includes(`Text ${slot} end.`), slot)
     }
+    // A limit (book-build.md, "Request anchors"): the text applied turns
+    // back the character references the text holds as written too, so
+    // &#91;x&#93;(y), text in the marked view, is a link on the page applied.
+    const root = repo(Object.fromEntries([
+      ['metafore/books/b/a.md', page('Text :mf-insert{req=R id=1} end.')],
+      request('R', { 1: '&#91;x&#93;(y)' })
+    ]))
+    const o = overlay(root, ['R'])
+    assert.ok(o.marked.get('b/a.md').includes('Text :overlay[&#91;x&#93;(y)]{req=R} end.'))
+    assert.ok(o.pages.get('b/a.md').includes('Text [x](y) end.'))
   })
 
   test('the text in a later request\'s line keeps its brackets inside an earlier one\'s', () => {

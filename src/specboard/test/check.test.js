@@ -106,6 +106,12 @@ test('dedupe drops what is reported twice and sorts by file and line', () => {
   assert.deepEqual(dedupe([{ tool: 'check', file: null, line: null, message: 'z' }, a, { ...a }, c]), [
     c, a, { tool: 'check', file: null, line: null, message: 'z' },
   ])
+  // A book.yml's bad label, from the book build and the request check: once.
+  const label = 'book.yml\'s label is not a prefix of labels'
+  const book = 'metafore/books/architecture/book.yml'
+  const checked = { tool: 'request check', level: 'error', file: book, line: 1, message: `bad-label: ${label}` }
+  assert.deepEqual(dedupe([{ tool: 'book build', level: 'error', file: book, line: 1, message: label }, checked]), [checked])
+  assert.deepEqual(dedupe([checked, { tool: 'book build', level: 'error', file: book, line: 2, message: label }]).length, 2)
 })
 
 // REQUEST is COV-1 with a second slot, which inserts two paragraphs

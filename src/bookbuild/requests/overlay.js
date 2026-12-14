@@ -234,9 +234,9 @@ const quote = (v) => /^[\w.-]+$/.test(v) ? v : `"${v.replace(/"/g, '&quot;')}"`
 
 // inline puts text, put in a line by a request (attrs naming it), marked, with
 // put(s, from?, n?) as place's: as one :overlay[…]{attrs}, with label's
-// escapes, or, when a code span's brackets can't be balanced in one label, as
-// one around each stretch between the code spans that hold a bracket, which
-// stay outside, unmarked.
+// escapes, or, when the brackets of a code span or an autolink can't be
+// balanced in one label, as one around each stretch between the code spans
+// and autolinks that hold a bracket, which stay outside, unmarked.
 function inline (text, attrs, put) {
   const mark = (from, to) => {
     if (from === to) return
@@ -246,7 +246,7 @@ function inline (text, attrs, put) {
   }
   if (label(text) !== undefined) return mark(0, text.length)
   let at = 0
-  for (const [start, end] of codeSpans(text)) {
+  for (const [start, end] of rawSpans(text)) {
     if (!/[[\]]/.test(text.slice(start, end))) continue
     mark(at, start)
     put(text.slice(start, end), start)
@@ -260,11 +260,12 @@ function inline (text, attrs, put) {
 // escapes, in a code span too: a bracket with no partner, and a trailing
 // backslash, written as a character reference (&#91; &#93; &#92;), which
 // unmark turns back; undefined when a bracket with no partner is in a code
-// span, where an escape would show. It returns the label in pieces, [s, at,
+// span, where an escape would show, or in an autolink, which doesn't read a
+// character reference. It returns the label in pieces, [s, at,
 // n?]: s stands for the text at offset at (n characters of it, for a
 // character reference).
 function label (text) {
-  const spans = codeSpans(text)
+  const spans = rawSpans(text)
   const refs = new Set()
   const open = []
   for (let i = 0, s = 0; i < text.length; i++) {
@@ -295,13 +296,22 @@ function label (text) {
   return pieces
 }
 
-// codeSpans returns the [start, end) of each code span in text, backticks
-// and all.
-function codeSpans (text) {
+// An autolink, <scheme:…>, at a position (sticky).
+const AUTOLINK = /<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>\x00-\x1f]*>/y
+
+// rawSpans returns the [start, end) of each code span, backticks and all,
+// and each autolink, its <> and all, in text: those that read a bracket or a
+// character reference as it is.
+function rawSpans (text) {
   const spans = []
   for (let i = 0; i < text.length; i++) {
+    AUTOLINK.lastIndex = i
     if (text[i] === '\\') i++
-    else if (text[i] === '`') {
+    // A link's destination in <>, after ](, is no autolink.
+    else if (text[i] === '<' && !text.slice(0, i).endsWith('](') && AUTOLINK.test(text)) {
+      spans.push([i, AUTOLINK.lastIndex])
+      i = AUTOLINK.lastIndex - 1
+    } else if (text[i] === '`') {
       let n = 1
       while (text[i + n] === '`') n++
       const close = new RegExp(`(?<!\`)\`{${n}}(?!\`)`, 'g')
@@ -318,7 +328,8 @@ function codeSpans (text) {
 
 // unmark returns marked text without its markers: the blocks marked removed
 // and the text a change replaces go, and the text marked new stays, with the
-// character references label writes (&#91; &#93; &#92;) turned back.
+// character references label writes (&#91; &#93; &#92;) turned back: in its
+// text, a link's or an image's destination and title, and inline HTML.
 export function unmark (text) {
   if (!text.includes(':overlay')) return text
   const cuts = []
@@ -334,10 +345,14 @@ export function unmark (text) {
       const kids = node.children.filter((c) => c.position)
       if (!kids.length) cuts.push([start.offset, end.offset])
       else cuts.push([start.offset, kids[0].position.start.offset], [kids.at(-1).position.end.offset, end.offset])
+      const decode = (from, to) => {
+        for (const m of text.slice(from, to).matchAll(/&#(9[123]);/g)) refs.set(from + m.index, m)
+      }
       walk(node, (t) => {
-        if (t.type !== 'text') return
-        const from = t.position.start.offset
-        for (const m of text.slice(from, t.position.end.offset).matchAll(/&#(9[123]);/g)) refs.set(from + m.index, m)
+        if (!t.position) return
+        if (t.type === 'text' || t.type === 'html') decode(t.position.start.offset, t.position.end.offset)
+        // After the text in its brackets, its destination and title.
+        else if (t.type === 'link' || t.type === 'image') decode(t.children?.at(-1)?.position?.end.offset ?? t.position.start.offset, t.position.end.offset)
       })
     } else if (node.type === 'leafDirective' && node.name === 'overlay') {
       open.push({ start: start.offset, end: end.offset, kind: node.attributes?.kind })

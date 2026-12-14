@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { parse } from 'yaml'
@@ -240,6 +240,27 @@ test('Enter in another request\'s panel writes this request after it: its anchor
   assert.equal(yml().after, undefined)
   assert.equal(yml('COV-2').slots[1].text, 'new words from two')
   assert.doesNotMatch(ymlText(), /after/)
+})
+
+test('Drop puts the other request\'s slot text back when this request.yml fails to write', { timeout: 60_000, skip: process.getuid?.() === 0 && 'root writes to a read-only folder' }, async (t) => {
+  const { call, wt, yml, place } = await serve(t)
+  const text = 'new words from two'
+  const out = await place({ kind: 'change', src: 's:COV-2/1', start: text.indexOf('two'), end: text.length, text: 'three' })
+  assert.equal(out.status, 200, JSON.stringify(out.body))
+  const anchored = 'new words from :mf-change[two]{req=COV-1 id=2}'
+  assert.equal(yml('COV-2').slots[1].text, anchored)
+  // COV-1's request.yml can't be written: its folder is read-only.
+  const dir = join(wt, 'metafore/requests/COV-1')
+  chmodSync(dir, 0o555)
+  let drop
+  try {
+    drop = await call('POST', '/api/requests/COV-1/drop', { slot: '2' })
+  } finally {
+    chmodSync(dir, 0o755)
+  }
+  assert.notEqual(drop.status, 200)
+  assert.equal(yml('COV-2').slots[1].text, anchored)
+  assert.deepEqual(yml().slots[2], { anchored: hash('two'), text: 'three' })
 })
 
 test('the server never writes an after that leads back to the request', { timeout: 60_000 }, async (t) => {

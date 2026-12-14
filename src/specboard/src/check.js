@@ -483,13 +483,17 @@ const TOOLS = ['request check', 'book build', 'vale', 'docs audit', 'check']
 
 // dedupe drops a finding reported twice, and sorts them: by page (or file,
 // for one on no page), line and tool, those with no line after the page's
-// others and those with no file last.
+// others and those with no file last. A book build message that the request
+// check reports too, as code: message at the same file and line (bad-label,
+// say), shows once, as the request check's.
 export function dedupe (findings) {
+  const spot = (file, line, message) => [file, line, message].join('\u0000')
+  const checked = new Set(findings.filter((f) => f.tool === 'request check').map((f) => spot(f.file, f.line, f.message.replace(/^[\w-]+: /, ''))))
   const seen = new Map()
   const out = []
   for (const f of findings) {
     const key = [f.tool, f.file, f.line, f.page, f.message].join('\u0000')
-    if (seen.has(key)) continue
+    if (seen.has(key) || (f.tool === 'book build' && checked.has(spot(f.file, f.line, f.message)))) continue
     const copy = { ...f }
     seen.set(key, copy)
     out.push(copy)

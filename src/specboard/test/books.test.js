@@ -92,12 +92,42 @@ slots:
   assert.ok(c.generation > generation)
   assert.ok(c.page('architecture/added.md'))
   assert.match(page(), /:overlay\[three\]\{req=COV-1 slot=1\}/)
-  // Each sync writes the books applied once, and the last sync's go.
+  // A sync writes the books that changed applied, here architecture, not
+  // help; the folders it replaced go at the next sync.
+  await c.settled()
+  assert.equal(readdirSync(tmp).length, 3)
+  await c.sync()
   assert.equal(readdirSync(tmp).length, 2)
   c.close()
   await c.settled()
   await new Promise((resolve) => setTimeout(resolve, 50))
   assert.equal(existsSync(tmp) ? readdirSync(tmp).length : 0, 0)
+})
+
+test('a sync reads again only the books that changed, and the watcher hears no sync\'s links', async (t) => {
+  const { wt, catalog, tmp } = await open(t)
+  const c = await catalog()
+  let changed = 0
+  c.watch(() => changed++)
+  const [arch, help] = [c.books.get('architecture'), c.books.get('help')]
+  // Nothing changed: the books stay as they are, and no folder is written.
+  await c.sync()
+  assert.equal(c.books.get('architecture'), arch)
+  assert.equal(c.books.get('help'), help)
+  assert.equal(readdirSync(tmp).length, 2)
+  // An image of architecture changed: architecture is read again, help not.
+  writeFileSync(join(wt, ARCH, 'images/pic.png'), 'another png\n')
+  for (const end = Date.now() + 10_000; Date.now() < end && !changed;) await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.equal(changed, 1)
+  assert.notEqual(c.books.get('architecture'), arch)
+  assert.equal(c.books.get('help'), help)
+  assert.equal(c.page('architecture/INDEX.md').catalog.files.get('images/pic.png').read().toString(), 'another png\n')
+  // The sync linked architecture's files again, which the watcher hears;
+  // their stamps say nothing changed, so no other sync runs.
+  await new Promise((resolve) => setTimeout(resolve, 1000))
+  await c.settled()
+  assert.equal(changed, 1)
+  c.close()
 })
 
 test('a request overlay leaves out renders as-is, and says why', async (t) => {

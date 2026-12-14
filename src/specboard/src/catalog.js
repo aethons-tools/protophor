@@ -11,11 +11,13 @@
 // resolves them. Each page has its places too (overlay's places option), so
 // it renders with each block and text saying where its text comes from.
 //
-// sync() reads it all again; watch() runs sync when a file in the
-// worktree's metafore/ changes: a page, a slot, an image or an attachment.
-import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, rmSync, watch as fsWatch, writeFileSync } from 'node:fs'
+// sync() reads it all again, but the books whose files and pages have not
+// changed, which it keeps; watch() runs sync when a file in the worktree's
+// metafore/ changes: a page, a slot, an image or an attachment.
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, watch as fsWatch, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { parse } from 'yaml'
 import { BOOKS, CHECK_DIR, REQUESTS } from './config.js'
 import { bookbuild, markdownUrl } from './render.js'
@@ -25,23 +27,56 @@ import { bookbuild, markdownUrl } from './render.js'
 // or whose nav is not a list named so.
 const bookError = (book, err) => `${err.name === 'YAMLParseError' || err.bookYml ? `${book}/book.yml` : book}: ${err.message}`
 
-// linkTree puts the files under src, but its pages, in dest: hard links,
-// so a big image costs nothing, or copies where a link can't go.
-function linkTree (src, dest) {
-  for (const e of readdirSync(src, { withFileTypes: true })) {
-    const from = join(src, e.name)
-    const to = join(dest, e.name)
+// filesOf lists the folders and files under src, but its pages, each file
+// with its stamp, its size and mtime: what a book's folder links (link), and
+// what tells a book's change from a sync's own links, which change a file's
+// ctime and fire the watcher but leave its stamp.
+function filesOf (src, rel = '', out = []) {
+  for (const e of readdirSync(join(src, ...rel.split('/')), { withFileTypes: true })) {
+    const p = rel ? `${rel}/${e.name}` : e.name
     if (e.isDirectory()) {
-      mkdirSync(to, { recursive: true })
-      linkTree(from, to)
+      out.push({ p, dir: true })
+      filesOf(src, p, out)
     } else if (e.isFile() && !e.name.endsWith('.md')) {
-      try {
-        linkSync(from, to)
-      } catch {
-        cpSync(from, to)
-      }
+      out.push({ p, stamp: stampOf(join(src, ...p.split('/'))) })
     }
   }
+  return out
+}
+
+const stampOf = (file) => {
+  const s = statSync(file)
+  return `${s.size}:${s.mtimeMs}`
+}
+
+// link puts the files filesOf listed under src in dest: hard links, so a
+// big image costs nothing, or copies where a link can't go.
+function link (src, dest, files) {
+  for (const { p, dir } of files) {
+    const from = join(src, ...p.split('/'))
+    const to = join(dest, ...p.split('/'))
+    if (dir) {
+      mkdirSync(to, { recursive: true })
+      continue
+    }
+    try {
+      linkSync(from, to)
+    } catch {
+      cpSync(from, to)
+    }
+  }
+}
+
+// keyOf is what a book is made of, for a sync to tell whether it changed:
+// its files' stamps, and its pages, their places and the request's files with
+// the requests applied.
+function keyOf (prefix, files, o) {
+  const h = createHash('sha256')
+  const add = (...parts) => { for (const x of parts) h.update(String(x)).update('\0') }
+  for (const f of files) add(f.p, f.stamp ?? '')
+  for (const [p, text] of o.pages) if (p.startsWith(prefix)) add(p, text, o.marked.get(p), JSON.stringify(o.places?.get(p) ?? null))
+  for (const [p, file] of o.files) if (p.startsWith(prefix)) add(p, file, stampOf(file))
+  return h.digest('hex')
 }
 
 function put (dir, path, data) {
@@ -62,7 +97,7 @@ export class Catalog {
     this.log = log
     this.loadBookbuild = load
     this.unavailable = null // why the book build did not load, or null
-    this.books = new Map() // book folder name → {catalog, dir} or {error}
+    this.books = new Map() // book folder name → {catalog, dir, key} or {error}
     this.errors = new Map() // book → the error last logged
     // The request as overlay() applied it: changed, added and removed pages
     // (paths under metafore/books/), why it was left out (null when it
@@ -78,7 +113,10 @@ export class Catalog {
     this.watcher = null
     this.timer = null
     this.pending = null
-    this.dirs = []
+    this.syncing = false
+    this.dirs = [] // the books' folders
+    this.retired = [] // the folders the last sync replaced
+    this.stamps = new Map() // a book's file (its path under metafore/books/) → its stamp
   }
 
   async load () {
@@ -86,11 +124,15 @@ export class Catalog {
     return this
   }
 
-  // sync reads the books again with the request applied. Syncs run one at a
-  // time; settled() waits for the last one.
+  // sync reads the books again with the request applied, but a book whose
+  // files and pages are as the last sync read them, which it keeps. Syncs run
+  // one at a time; settled() waits for the last one, and syncing says whether
+  // one is due or running. Until it ends, the books are the last sync's.
   sync () {
-    this.pending = (this.pending || Promise.resolve()).catch(() => {}).then(() => this.#sync())
-    return this.pending
+    this.syncing = true
+    const p = this.pending = (this.pending || Promise.resolve()).catch(() => {}).then(() => this.#sync())
+    p.finally(() => { if (this.pending === p) this.syncing = false }).catch(() => {})
+    return p
   }
 
   async settled () {
@@ -124,7 +166,8 @@ export class Catalog {
     const root = join(this.wt, BOOKS)
     const names = existsSync(root) ? readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && existsSync(join(root, e.name, 'book.yml'))).map((e) => e.name).sort() : []
     const books = new Map()
-    const dirs = []
+    const stamps = new Map()
+    const made = []
     for (const book of names) {
       const prefix = `${book}/`
       try {
@@ -134,10 +177,21 @@ export class Catalog {
         if (nav != null && !(Array.isArray(nav) && nav.every((n) => typeof n === 'string'))) {
           throw Object.assign(new Error('nav: a list of nav files'), { bookYml: true })
         }
+        const files = filesOf(join(root, book))
+        // The watcher hears this sync's links at once: it reads the stamps
+        // as they are read.
+        for (const f of files) if (!f.dir) for (const m of [stamps, this.stamps]) m.set(prefix + f.p, f.stamp)
+        const key = keyOf(prefix, files, o)
+        const was = this.books.get(book)
+        if (was?.key === key) {
+          books.set(book, was)
+          this.errors.delete(book)
+          continue
+        }
         mkdirSync(this.tmp, { recursive: true })
         const dir = mkdtempSync(join(this.tmp, `${this.id}-${book}-`))
-        dirs.push(dir)
-        linkTree(join(root, book), dir)
+        made.push(dir)
+        link(join(root, book), dir, files)
         for (const [p, text] of o.pages) if (p.startsWith(prefix)) put(dir, p.slice(prefix.length), text)
         for (const [p, file] of o.files) {
           if (!p.startsWith(prefix)) continue
@@ -153,9 +207,8 @@ export class Catalog {
           page.places = o.places.get(prefix + p)
         }
         // The diagrams a render added stay, so the page needn't draw them again.
-        const was = this.books.get(book)?.catalog
-        if (was) for (const [k, f] of was.files) if (/(^|\/)_diagrams\//.test(k) && !catalog.files.has(k)) catalog.files.set(k, f)
-        books.set(book, { catalog, dir })
+        if (was?.catalog) for (const [k, f] of was.catalog.files) if (/(^|\/)_diagrams\//.test(k) && !catalog.files.has(k)) catalog.files.set(k, f)
+        books.set(book, { catalog, dir, key })
         this.errors.delete(book)
       } catch (err) {
         const error = bookError(book, err)
@@ -165,9 +218,13 @@ export class Catalog {
       }
     }
     this.books = books
-    const old = this.dirs
-    this.dirs = dirs
-    for (const d of old) rmSync(d, { recursive: true, force: true })
+    this.stamps = stamps
+    // A render answered from the last sync's books may still read their
+    // folders: those this sync replaced go at the next.
+    const used = new Set([...books.values()].map((b) => b.dir).filter(Boolean))
+    for (const d of this.retired) rmSync(d, { recursive: true, force: true })
+    this.retired = [...this.dirs, ...made].filter((d) => !used.has(d))
+    this.dirs = [...used]
     this.generation++
   }
 
@@ -235,6 +292,9 @@ export class Catalog {
     this.watcher = fsWatch(dir, { recursive: true }, (event, file) => {
       // Check's folder for Vale is no page: the books skip it.
       if (file && String(file).includes(CHECK_DIR)) return
+      // A book's file whose stamp is the one the last sync read has only been
+      // linked, or unlinked, by a sync: no change.
+      if (file && this.unchanged(String(file).split(sep).join('/'))) return
       clearTimeout(this.timer)
       this.timer = setTimeout(() => {
         if (!existsSync(this.wt)) return
@@ -244,13 +304,26 @@ export class Catalog {
     this.watcher.on('error', () => {})
   }
 
+  // unchanged says whether a file (its path under metafore/) is a book's
+  // file with the stamp the last sync read.
+  unchanged (file) {
+    const stamp = file.startsWith('books/') && this.stamps.get(file.slice('books/'.length))
+    if (!stamp) return false
+    try {
+      return stampOf(join(this.wt, 'metafore', ...file.split('/'))) === stamp
+    } catch {
+      return false
+    }
+  }
+
   close () {
     clearTimeout(this.timer)
     this.watcher?.close()
     this.watcher = null
     this.settled().then(() => {
-      for (const d of this.dirs) rmSync(d, { recursive: true, force: true })
+      for (const d of [...this.dirs, ...this.retired]) rmSync(d, { recursive: true, force: true })
       this.dirs = []
+      this.retired = []
     })
   }
 }

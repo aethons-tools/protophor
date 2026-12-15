@@ -15,8 +15,8 @@
   <span class="saved" id="saved"></span>
   <button class="btn" id="check" type="button" disabled>Check</button>
 </header>
-<div class="cols">
-  <nav class="treecol"><div class="tree" id="tree"></div><div class="tools"><button class="btn" id="newpage" type="button" disabled>New page</button><button class="btn" id="remove" type="button" disabled>Remove</button></div></nav>
+<div class="cols" id="cols">
+  <nav class="treecol"><div class="treebar"><span class="views"><button class="btn" id="vpages" type="button">Pages</button><button class="btn" id="vfiles" type="button">Files</button></span><button class="btn" id="fold" type="button" title="Hide the pages">«</button></div><div class="tree" id="tree"></div><div class="tools"><button class="btn" id="newpage" type="button" disabled>New page</button><button class="btn" id="remove" type="button" disabled>Remove</button></div></nav>
   <section class="pg">
     <div class="pgbar"><code id="path">No page open</code><button class="btn" id="source" type="button" hidden>Source</button><span class="hint">Click to place the caret · + inserts · select and press Enter to change, Delete to delete · click a change to edit it</span><span class="who" id="people"></span></div>
     <div class="pane" id="pane"><iframe id="frame" src="preview.html" title="Page" sandbox="allow-same-origin"></iframe></div>

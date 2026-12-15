@@ -26,7 +26,7 @@ const OPEN = '\u0000open'
 // page is the open page's last render; marks its changes on the screen;
 // slots the request's slots (GET /changes); live the open page's document,
 // for awareness; panel the open panel.
-const state = { id: null, me: 'unknown', books: [], changes: null, generation: null, rendered: null, file: null, tab: 'request', hash: null, first: false, shown: null, page: null, marks: [], slots: new Map(), changeList: null, live: null, panel: null, check: { running: false, at: null, findings: [] } }
+const state = { id: null, me: 'unknown', books: [], changes: null, generation: null, rendered: null, file: null, view: 'pages', folded: false, tab: 'request', hash: null, first: false, shown: null, page: null, marks: [], slots: new Map(), changeList: null, live: null, panel: null, check: { running: false, at: null, findings: [] } }
 
 async function api (method, path, body) {
   const res = await fetch(path, {
@@ -105,44 +105,106 @@ function treeLink (it) {
   return { text: it.label || it.path.split('/').pop().replace(/\.md$/, ''), name: it.path }
 }
 
-// paintTree builds the tree again only when its pages changed since it was
-// built, keeping where it is scrolled to; else it marks the open page.
+// fileGroups is the Files view of the tree: the books' pages, the removed
+// ones too, by the folder of their file in the repository (their source,
+// src/books.js), the folders and the files in each sorted by name.
+// It stands alone: test/tree.test.js runs it outside the browser.
+function fileGroups (books) {
+  const byName = (a, b) => a < b ? -1 : a > b ? 1 : 0
+  const dirs = new Map()
+  for (const b of books) {
+    for (const it of b.items) {
+      if (it.heading) continue
+      const at = it.source.lastIndexOf('/')
+      const dir = it.source.slice(0, at)
+      if (!dirs.has(dir)) dirs.set(dir, [])
+      dirs.get(dir).push({ ...it, name: it.source.slice(at + 1) })
+    }
+  }
+  return [...dirs.keys()].sort(byName).map((dir) => ({ dir, items: dirs.get(dir).sort((a, b) => byName(a.name, b.name)) }))
+}
+
+// paintTree builds the tree again only when its pages or its view changed
+// since it was built, keeping where it is scrolled to; else it marks the
+// open page. The Pages view has the books in nav order, the Files view
+// their pages by their file in the repository.
 function paintTree () {
   const tree = $('tree')
-  const key = JSON.stringify([state.id, state.books])
+  $('vpages').classList.toggle('on', state.view !== 'files')
+  $('vfiles').classList.toggle('on', state.view === 'files')
+  const key = JSON.stringify([state.id, state.view, state.books])
   if (tree.dataset.key === key) return paintCurrent()
   tree.dataset.key = key
   if (!state.id) {
     tree.replaceChildren(el('p', { className: 'empty', textContent: 'Open or start a request.' }))
-    return
+    return paintCurrent()
+  }
+  // link is a page's entry: text, its tooltip name, indented by depth.
+  const link = (it, text, name, depth) => {
+    const flag = FLAGS[it.flag] || { glyph: '', title: '' }
+    const mark = el('span', { className: `f ${it.flag ?? ''}`, textContent: flag.glyph })
+    const a = it.removed
+      ? el('a', { className: 'gone', title: `${name}: removed by this request` }, text, el('button', { type: 'button', className: 'restore', textContent: 'Restore', title: `Take ${name} off the pages the request removes`, onclick: () => restore(it.file) }))
+      : el('a', { className: it.file === state.file ? 'on' : '', title: name + (flag.title ? ` (${flag.title})` : ''), onclick: () => { point(it.file); openPage(it.file) } }, text, mark)
+    a.dataset.file = it.file
+    a.style.paddingLeft = `${14 + 8 * depth}px`
+    return a
   }
   const out = []
-  for (const b of state.books) {
-    out.push(el('h4', { textContent: b.title }))
-    // A book that doesn't load (its book.yml, say) has no pages, and why.
-    if (b.error) out.push(el('p', { className: 'empty', textContent: b.error }))
-    for (const it of b.items) {
-      if (it.heading) { out.push(el('h5', { textContent: it.heading })); continue }
-      const { text, name } = treeLink(it)
-      const flag = FLAGS[it.flag] || { glyph: '', title: '' }
-      const mark = el('span', { className: `f ${it.flag ?? ''}`, textContent: flag.glyph })
-      const a = it.removed
-        ? el('a', { className: 'gone', title: `${name}: removed by this request` }, text, el('button', { type: 'button', className: 'restore', textContent: 'Restore', title: `Take ${name} off the pages the request removes`, onclick: () => restore(it.file) }))
-        : el('a', { className: it.file === state.file ? 'on' : '', title: name + (flag.title ? ` (${flag.title})` : ''), onclick: () => { point(it.file); openPage(it.file) } }, text, mark)
-      a.dataset.file = it.file
-      a.style.paddingLeft = `${14 + 8 * it.depth}px`
-      out.push(a)
+  if (state.view === 'files') {
+    for (const b of state.books) if (b.error) out.push(el('h4', { textContent: b.title }), el('p', { className: 'empty', textContent: b.error }))
+    for (const g of fileGroups(state.books)) {
+      out.push(el('h4', { className: 'dir', textContent: `${g.dir}/` }))
+      for (const it of g.items) out.push(link(it, it.name, it.source, 1))
+    }
+  } else {
+    for (const b of state.books) {
+      out.push(el('h4', { textContent: b.title }))
+      // A book that doesn't load (its book.yml, say) has no pages, and why.
+      if (b.error) out.push(el('p', { className: 'empty', textContent: b.error }))
+      for (const it of b.items) {
+        if (it.heading) { out.push(el('h5', { textContent: it.heading })); continue }
+        const { text, name } = treeLink(it)
+        out.push(link(it, text, name, it.depth))
+      }
     }
   }
   const top = tree.scrollTop
   tree.replaceChildren(...out)
   tree.scrollTop = top
+  paintCurrent()
 }
 
-// paintCurrent marks the open page in the tree.
+// paintCurrent marks the open page in the tree, and names its file in the
+// repository in the bar above the page.
 function paintCurrent () {
   for (const a of $('tree').querySelectorAll('a[data-file]')) a.classList.toggle('on', !a.classList.contains('gone') && a.dataset.file === state.file)
+  const it = state.books.flatMap((b) => b.items).find((it) => !it.heading && !it.removed && it.file === state.file)
+  $('path').textContent = state.file ? it?.source ?? state.file : 'No page open'
+  $('path').title = state.file ? `${state.file} in the books` : ''
 }
+
+// view shows the tree's view, pages or files; fold folds the tree to a
+// strip, or opens it. Both stay in the URL (replacing its entry), and
+// leave the open page as it is.
+function view (v) {
+  state.view = v
+  writeURL(false)
+  paintTree()
+}
+function fold (folded) {
+  state.folded = folded
+  writeURL(false)
+  paintFold()
+}
+function paintFold () {
+  $('cols').classList.toggle('folded', state.folded)
+  $('fold').textContent = state.folded ? '»' : '«'
+  $('fold').title = state.folded ? 'Show the pages' : 'Hide the pages'
+}
+$('vpages').onclick = () => view('pages')
+$('vfiles').onclick = () => view('files')
+$('fold').onclick = () => fold(!state.folded)
 
 // loadTree reads the request and the books with it applied; when the
 // server read them again since, the open page renders again.
@@ -304,7 +366,6 @@ async function openPage (file, { hash = null, first = false, push = true } = {})
   state.page = null
   state.held = null
   writeURL(push)
-  $('path').textContent = file || 'No page open'
   paintCurrent()
   paintSide()
   paintTools()
@@ -1160,20 +1221,32 @@ setInterval(loadCheckpoint, 15000)
 // --- requests
 
 // The URL names the open request and page (?request=<id>&page=<file>), so a
-// reload or a shared link opens them, and Back and Forward move between them.
+// reload or a shared link opens them, and Back and Forward move between them;
+// and the tree's view (view=files) and whether it is folded (tree=folded).
 function readURL () {
   const q = new URLSearchParams(location.search)
-  return { id: q.get('request'), file: q.get('page') }
+  return { id: q.get('request'), file: q.get('page'), view: q.get('view') === 'files' ? 'files' : 'pages', folded: q.get('tree') === 'folded' }
+}
+// readLayout takes the tree's view and fold from the URL.
+function readLayout () {
+  const { view, folded } = readURL()
+  state.view = view
+  state.folded = folded
+  paintFold()
+  paintTree()
 }
 function writeURL (push) {
   const q = new URLSearchParams()
   if (state.id) q.set('request', state.id)
   if (state.file) q.set('page', state.file)
+  if (state.view === 'files') q.set('view', 'files')
+  if (state.folded) q.set('tree', 'folded')
   const search = q.toString() ? `?${q}` : ''
   if (search === location.search) return
   history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + search)
 }
 window.addEventListener('popstate', () => {
+  readLayout()
   const { id, file } = readURL()
   const go = id && id !== state.id ? loadRequests(id, { file, push: false }) : openPage(file, { push: false })
   go.catch((err) => toast(err.message))
@@ -1252,6 +1325,7 @@ api('GET', '/api/me')
     $('me').style.background = colorOf(me.name)
   })
   .then(() => {
+    readLayout()
     const { id, file } = readURL()
     return loadRequests(id ?? undefined, { file, push: false })
   })

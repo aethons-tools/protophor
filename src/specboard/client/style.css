@@ -17,10 +17,22 @@ select, input { padding:3px 6px; border:1px solid var(--line); border-radius:6px
 .btn.p { background:var(--acc); color:#fff; border-color:var(--acc); }
 .cols { flex:1; display:grid; grid-template-columns:260px 1fr 320px; min-height:0; }
 .treecol { border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+.treecol .treebar { display:flex; align-items:center; gap:6px; padding:6px 8px 6px 14px; border-bottom:1px solid var(--line); }
+.treecol .views { display:flex; flex:1; }
+.treecol .views .btn { padding:1px 10px; font-size:12px; border-radius:0; }
+.treecol .views .btn:first-child { border-radius:6px 0 0 6px; }
+.treecol .views .btn:last-child { border-radius:0 6px 6px 0; border-left:0; }
+.treecol .views .btn.on { background:#e7f5ff; color:var(--acc); }
+.treecol #fold { padding:1px 8px; font-size:12px; }
+/* Folded, the tree is a strip with the button that opens it. */
+.cols.folded { grid-template-columns:34px 1fr 320px; }
+.cols.folded .treecol > :not(.treebar), .cols.folded .views { display:none; }
+.cols.folded .treebar { padding:6px 4px; border-bottom:0; }
 .treecol .tools { display:flex; gap:6px; padding:8px 14px; border-top:1px solid var(--line); }
 .tree { flex:1; padding:10px 0; overflow:auto; font-size:13px; }
 .tree a .restore { font-size:11px; border:1px solid var(--line); background:#fff; border-radius:5px; padding:0 6px; cursor:pointer; color:var(--acc); text-decoration:none; }
 .tree h4 { margin:12px 14px 4px; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+.tree h4.dir { text-transform:none; letter-spacing:0; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap:anywhere; }
 .tree h5 { margin:8px 14px 2px 22px; font-size:12px; font-weight:600; color:var(--muted); }
 .tree a { display:flex; justify-content:space-between; padding:3px 14px 3px 22px; color:#212529; text-decoration:none; cursor:pointer; }
 .tree a:hover { background:var(--chip); }
@@ -72,7 +84,7 @@ select, input { padding:3px 6px; border:1px solid var(--line); border-radius:6px
 .panel .err:empty { display:none; }
 .panel .row { display:flex; justify-content:flex-end; gap:8px; padding:0 12px 12px; }
 .panel [hidden] { display:none !important; }
-.pgbar code { color:#212529; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pgbar code { color:#212529; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex-shrink:0; max-width:60%; }
 .pane { flex:1; min-height:0; overflow:hidden; }
 .pane iframe { border:0; width:100%; height:100%; }
 .pg .issues { padding:4px 10px; font-size:12px; color:var(--oldtxt); border-top:1px solid var(--line); }

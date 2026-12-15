@@ -1,10 +1,10 @@
 ---
-summary: "The spec whiteboard (`src/specboard/`, `protophor board`): a server the editor session runs in its studio and exposes as a preview, where a person and the session write a request on `main` together: running it, the request picker and the `manual/request-<id>` branches and worktrees, the screen (the page tree, the rendered page, the change panel, the side tabs), the page rendered with the request applied, and the `jam-point` messages it posts when the status page frames it; changes and slots, Check, co-editing and checkpoints have pages of their own."
+summary: "The spec whiteboard (`src/specboard/`, `protophor board`): a server the editor session runs in its studio and exposes as a preview, where a person and the session write a request on `main` together: running it, the request picker and the `manual/request-<id>` branches and worktrees, the screen (its URL, the page tree's Pages and Files views and folding, the rendered page, the change panel, the side tabs), the page rendered with the request applied and repainted keeping the selection, and the `jam-point` messages it posts when the status page frames it; changes and slots, Check, co-editing and checkpoints have pages of their own."
 read_when: You are writing a request with someone on the spec whiteboard, running or exposing it, its request picker, page tree or rendered page misbehave, what a person points at on the board doesn't reach the session, or you are changing src/specboard/.
 owns: src/specboard/ and `protophor board`, the whiteboard's requests (`new`, `open`, Close, the `manual/request-<id>` branches and `.specboard/worktrees/`), its screen, the rendered page, and the `jam-point` message. Does NOT own anchors, slots, New page and Remove (manual-specboard-marks.md), Check (manual-specboard-check.md), co-editing (manual-specboard-coediting.md), checkpoints and proposing (manual-specboard-checkpoints.md), the `protophor` plugin and `protophor.yml` (protophor-plugin.md), the request format (metafore-requests.md), the book build (book-build.md), the status page's Board view (usage/jam/status-page.md), or previews (usage/jam/previews.md).
 prereqs: metafore-requests.md for what a request is; usage/jam/previews.md for exposing a port
 tier: leaf
-updated: 2026-12-13
+updated: 2026-12-15
 ---
 # The spec whiteboard
 
@@ -66,8 +66,10 @@ When the server starts, it adds back the worktree of each open request that lost
 The screen follows [the whiteboard prototype](attachments/specboard-prototype.html).
 Its URL names the open request and page, `?request=<id>&page=<file>`:
 a reload or a shared link opens them, and the first request when it names none that is open;
-opening a page or another request adds a history entry, so **Back** returns to the one before.
-It also keeps the page tree's view, `view=files` for **Files**, and `tree=folded` when the tree is folded.
+opening a page or another request adds a history entry, so **Back** and **Forward** move between them.
+It also keeps the page tree's view, `view=files` for **Files**, and `tree=folded` when the tree is folded:
+`?request=<id>&page=<file>&view=files&tree=folded`.
+Changing the view or folding the tree replaces the URL's history entry rather than adding one.
 
 ![The whiteboard with a request open: the pages, the page rendered with the request applied, and a change's panel](images/specboard-request.png)
 

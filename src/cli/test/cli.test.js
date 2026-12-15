@@ -99,6 +99,19 @@ test('site on a branch builds the books of release and main, not a new one in it
   assert.match(tree.out, /of metafore\/books\/help, metafore\/books\/new \(topic\)/, tree.err + tree.out)
 })
 
+test('site says what is wrong with a --branch that builds no book', { skip }, (t) => {
+  const { root } = fixture(t, { files: HELP })
+  for (const [b, want] of [
+    ['main', /^protophor: --branch main: not <branch>=<version>$/m],
+    ['=x', /^protophor: --branch =x: not <branch>=<version>$/m],
+    ['nosuch=x', /^protophor: no branch nosuch, nor origin\/nosuch: no book to build$/m]
+  ]) {
+    const r = protophor(['site', '--branch', b], { cwd: root })
+    assert.equal(r.code, 2, b)
+    assert.match(r.err, want, b)
+  }
+})
+
 test('site leaves no Goal folder behind when it can\'t check main out', { skip }, (t) => {
   const { root } = fixture(t, { files: HELP })
   const tmp = mkdtempSync(join(tmpdir(), 'protophor-test-'))
@@ -125,6 +138,10 @@ test('request runs the request commands in the repository', { skip }, (t) => {
   // The repository goes in front: what follows a -- stays the command's.
   const dashes = protophor(['request', 'check', '--'], { cwd: root })
   assert.equal(dashes.code, 0, dashes.err + dashes.out)
+  // A --root after a -- is no --root: the repository still goes in front.
+  const page = protophor(['request', 'overlay', '--', '--root', 'COV-1'], { cwd: join(root, 'metafore') })
+  assert.equal(page.code, 1, page.err + page.out)
+  assert.match(page.err, /overlay --root: no such page with COV-1 applied/)
 })
 
 test('a tool stopped by a signal exits 128 and the signal\'s number, as a shell says', (t) => {

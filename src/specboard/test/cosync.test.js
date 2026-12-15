@@ -16,7 +16,7 @@ import { fixture, git, hash } from './fixture.js'
 const FILE = 'metafore/requests/COV-1/architecture/boards.md'
 
 async function serve (t, options) {
-  const { root, tmp, origin } = fixture(t)
+  const { root, tmp, origin, defer } = fixture(t)
   await requests.open(root, 'COV-1')
   mkdirSync(dirname(join(requests.worktree(root, 'COV-1'), FILE)), { recursive: true })
   writeFileSync(join(requests.worktree(root, 'COV-1'), FILE), '= Boards\n')
@@ -26,13 +26,14 @@ async function serve (t, options) {
   app.events.on('page-saved', (e) => saved.push(e))
   const base = `ws://127.0.0.1:${server.address().port}/sync`
   const editors = []
-  t.after(async () => {
+  // The server goes before the repository, its background git work (a
+  // look, a checkpoint, a fetch) done.
+  defer(async () => {
     for (const e of editors) {
       e.provider.destroy()
       e.doc.destroy()
     }
-    await app.cosync.close()
-    server.close()
+    await stop(app, server)
   })
   // editor is a browser's side: a Yjs document synced as user.
   const editor = async (user, file = FILE) => {
@@ -47,10 +48,20 @@ async function serve (t, options) {
     await until(() => provider.synced)
     return { doc, text: doc.getText('text'), provider, epochs }
   }
-  return { app, server, tmp, origin, file: join(requests.worktree(root, 'COV-1'), FILE), editor, saved, base }
+  return { app, server, tmp, origin, defer, file: join(requests.worktree(root, 'COV-1'), FILE), editor, saved, base }
 }
 
-async function until (ok, ms = 5000) {
+// stop closes a server and its pages, and waits for its checkpointer's work.
+async function stop (app, server) {
+  await app.cosync.close()
+  server.closeAllConnections()
+  if (server.listening) await new Promise((resolve) => server.close(resolve))
+  await app.checkpointer.stop()
+}
+
+// until waits for ok, for up to ms: generous, as on a busy runner an editor
+// can take seconds to sync.
+async function until (ok, ms = 20_000) {
   const end = Date.now() + ms
   while (!ok()) {
     if (Date.now() > end) throw new Error(`timed out waiting for ${ok}`)
@@ -104,7 +115,7 @@ test('an edit on disk shows in every editor and merges with typing in flight', a
 
   const want = '= Boards\n:page-id: boards\n\nThe board is a whiteboard for two.\n\nAna writes.\n'
   await until(() => ana.text.toString() === want && bo.text.toString() === want)
-  assert.ok(saved.some((e) => e.by === 'session'))
+  await until(() => saved.some((e) => e.by === 'session'))
   await until(() => readFileSync(file, 'utf8') === want)
 
   // Another session edit, after the server's write: nothing is lost.
@@ -181,7 +192,7 @@ test('a page whose file is gone is not written back until it returns', async (t)
 })
 
 test('a page loaded again has a new epoch, so editors start over', async (t) => {
-  const { app, server, editor, base } = await serve(t)
+  const { app, server, defer, editor, base } = await serve(t)
   const ana = await editor('ana')
   const bo = await editor('bo')
   assert.equal(ana.epochs.length, 1)
@@ -191,11 +202,10 @@ test('a page loaded again has a new epoch, so editors start over', async (t) => 
   await app.cosync.close()
   const again = await createApp({ root: app.root, log: () => {}, bundle: async () => 'bundle' })
   const port = Number(new URL(base).port)
-  t.after(() => again.cosync.close())
   await until(() => !ana.provider.wsconnected)
   const restarted = await again.listen(port)
-  t.after(() => restarted.close())
-  await until(() => ana.epochs.length === 2, 10000)
+  defer(() => stop(again, restarted))
+  await until(() => ana.epochs.length === 2)
   assert.notEqual(ana.epochs[1], ana.epochs[0])
 })
 
@@ -291,7 +301,7 @@ slots:
   // The session edits request.yml: each slot's difference merges.
   writeFileSync(yml, readFileSync(yml, 'utf8').replace('Just two steps', 'Just two steps, then three'))
   await until(() => ana.text.toString() === 'Just two steps, then three' && bo.text.toString() === ana.text.toString())
-  assert.ok(saved.some((e) => e.by === 'session'))
+  await until(() => saved.some((e) => e.by === 'session'))
 
   // A slot that is gone from request.yml closes in every editor; one that
   // isn't there doesn't open.

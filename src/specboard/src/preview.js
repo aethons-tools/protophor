@@ -138,6 +138,9 @@ export function mount (app) {
     await app.worktree(params.id)
     if (typeof body.file !== 'string') throw new app.HTTPError(400, 'the body needs a file')
     const catalog = await catalogOf(params.id)
+    // A sync that could not load the book build keeps the generation: no
+    // render kept from before answers then.
+    if (catalog.unavailable) throw new app.HTTPError(503, `the book build did not load (fix it, then restart the whiteboard): ${catalog.unavailable}`)
     const generation = catalog.generation
     const key = `${body.diagrams ? 'diagrams' : 'draft'}:${body.file}`
     let kept = renders.get(params.id)
@@ -156,7 +159,6 @@ export function mount (app) {
 
   async function renderPage (id, catalog, body) {
     const generation = catalog.generation
-    if (catalog.unavailable) throw new app.HTTPError(503, `the book build did not load (fix it, then restart the whiteboard): ${catalog.unavailable}`)
     if (catalog.error(body.file)) throw new app.HTTPError(422, catalog.error(body.file))
     const page = catalog.page(body.file)
     if (!page) throw new app.HTTPError(404, `${body.file} is not a page of a book`)

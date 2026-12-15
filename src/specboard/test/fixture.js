@@ -1,7 +1,9 @@
 // fixture makes a repository like cove's: a bare origin whose main branch
 // holds two small books in metafore/books/ and a request, COV-1, in
 // metafore/requests/, and a clone of it, the root the whiteboard runs in.
-// Options name other files on main, and a protophor.yml.
+// Options name other files on main, and a protophor.yml. defer(fn) runs fn
+// before the fixture is removed (the last deferred first): t.after's hooks
+// run in the order they were added, so a server's would run after it.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -51,7 +53,11 @@ slots:
 
 export function fixture (t, { main = 'main', files = FILES, yml = null } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'specboard-'))
-  t.after(() => rmSync(tmp, { recursive: true, force: true }))
+  const deferred = []
+  t.after(async () => {
+    for (const fn of deferred.reverse()) await fn()
+    rmSync(tmp, { recursive: true, force: true })
+  })
   const origin = join(tmp, 'cove.git')
   const seed = join(tmp, 'seed')
   git(tmp, 'init', '--quiet', '--bare', '-b', main, origin)
@@ -68,5 +74,5 @@ export function fixture (t, { main = 'main', files = FILES, yml = null } = {}) {
   git(seed, 'push', '--quiet', 'origin', main)
   const root = join(tmp, 'cove')
   git(tmp, 'clone', '--quiet', origin, root)
-  return { tmp, origin, seed, root }
+  return { tmp, origin, seed, root, defer: (fn) => deferred.push(fn) }
 }

@@ -24,6 +24,6 @@
     "yjs": "13.6.33"
   },
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test --test-timeout=300000 test/*.test.js"
   }
 }

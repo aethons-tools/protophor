@@ -36,6 +36,14 @@ export function create ({ root, session = 'session', delay = DELAY, sweep = SWEE
   const all = new Map()
   let sweeper = null
   let stopped = false
+  // busy holds the work under way (looks, checkpoints, edits recorded), for
+  // stop to wait for.
+  const busy = new Set()
+  const track = (p) => {
+    busy.add(p)
+    p.finally(() => busy.delete(p)).catch(() => {})
+    return p
+  }
 
   const state = (id) => {
     let s = all.get(id)
@@ -106,7 +114,7 @@ export function create ({ root, session = 'session', delay = DELAY, sweep = SWEE
     s.timer = setTimeout(() => {
       s.timer = null
       s.due = null
-      locked(id, () => checkpoint(id)).catch((err) => log(`specboard: checkpoint ${id}: ${err.message}`))
+      track(locked(id, () => checkpoint(id)).catch((err) => log(`specboard: checkpoint ${id}: ${err.message}`)))
     }, after)
     s.timer.unref?.()
   }
@@ -114,13 +122,13 @@ export function create ({ root, session = 'session', delay = DELAY, sweep = SWEE
   // edited records an edit by `by` to files (paths in the worktree; all of
   // them when not given) and moves the request's checkpoint to two minutes
   // from now.
-  const edited = async (id, by, { files, event = true } = {}) => {
+  const edited = (id, by, { files, event = true } = {}) => track((async () => {
     const s = await load(id)
     s.editors.set(String(by).replace(/\s+/g, ' ').trim() || session, ++s.seq)
     if (event) explain(s, files)
     await save(id)
     schedule(id)
-  }
+  })())
 
   // checkpoint commits the request's worktree, if it changed, and pushes
   // its branch. A paused request (a tidy in progress) waits; a push
@@ -226,6 +234,7 @@ export function create ({ root, session = 'session', delay = DELAY, sweep = SWEE
 
   const lookAll = async () => {
     for (const { id } of await requests.list(root)) {
+      if (stopped) return
       await locked(id, () => look(id)).catch((err) => log(`specboard: looking at ${id}: ${err.message}`))
     }
   }
@@ -336,25 +345,29 @@ export function create ({ root, session = 'session', delay = DELAY, sweep = SWEE
 
   const start = () => {
     if (sweeper || stopped) return
-    lookAll()
-    sweeper = setInterval(lookAll, sweep)
+    const sweepNow = () => track(lookAll().catch((err) => log(`specboard: looking at the requests: ${err.message}`)))
+    sweepNow()
+    sweeper = setInterval(sweepNow, sweep)
     sweeper.unref?.()
   }
 
-  const stop = () => {
+  // stop ends the sweeps and the checkpoints due, and waits for the work
+  // under way (its git commands, a push or fetch), so the repository can go.
+  const stop = async () => {
     stopped = true
     clearInterval(sweeper)
     for (const s of all.values()) clearTimeout(s.timer)
+    while (busy.size) await Promise.allSettled([...busy])
   }
 
   // opened looks at a request that opened again as at start: a merge with
   // main that opening committed, or what a server before it left, is
   // checkpointed two minutes later.
-  const opened = (id) => locked(id, () => {
+  const opened = (id) => track(locked(id, () => {
     const s = state(id)
     Object.assign(s, { fp: null, touched: new Set(), carried: new Set(), suspect: new Set() })
     return look(id)
-  })
+  }))
 
   return { edited, opened, checkpoint: (id, opts) => locked(id, () => checkpoint(id, opts)), look: (id) => locked(id, () => look(id)), tidy, tidyDone, tidyAbort, status, start, stop }
 }

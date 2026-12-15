@@ -28,9 +28,11 @@ import { bookbuild, markdownUrl } from './render.js'
 const bookError = (book, err) => `${err.name === 'YAMLParseError' || err.bookYml ? `${book}/book.yml` : book}: ${err.message}`
 
 // filesOf lists the folders and files under src, but its pages, each file
-// with its stamp, its size and mtime: what a book's folder links (link), and
-// what tells a book's change from a sync's own links, which change a file's
-// ctime and fire the watcher but leave its stamp.
+// with its stamp, its inode, size and mtime: what a book's folder links
+// (link), and what tells a book's change from a sync's own links, which
+// change a file's ctime and fire the watcher but leave its stamp. The inode
+// tells a file replaced by renaming (rsync -a, say), which may keep the size
+// and mtime; ctime can't be in it, as the sync's own links change it.
 function filesOf (src, rel = '', out = []) {
   for (const e of readdirSync(join(src, ...rel.split('/')), { withFileTypes: true })) {
     const p = rel ? `${rel}/${e.name}` : e.name
@@ -46,7 +48,7 @@ function filesOf (src, rel = '', out = []) {
 
 const stampOf = (file) => {
   const s = statSync(file)
-  return `${s.size}:${s.mtimeMs}`
+  return `${s.ino}:${s.size}:${s.mtimeMs}`
 }
 
 // link puts the files filesOf listed under src in dest: hard links, so a
@@ -113,7 +115,6 @@ export class Catalog {
     this.watcher = null
     this.timer = null
     this.pending = null
-    this.syncing = false
     this.dirs = [] // the books' folders
     this.retired = [] // the folders the last sync replaced
     this.stamps = new Map() // a book's file (its path under metafore/books/) → its stamp
@@ -126,13 +127,11 @@ export class Catalog {
 
   // sync reads the books again with the request applied, but a book whose
   // files and pages are as the last sync read them, which it keeps. Syncs run
-  // one at a time; settled() waits for the last one, and syncing says whether
-  // one is due or running. Until it ends, the books are the last sync's.
+  // one at a time, and settled() waits for the last one. Until it ends, the
+  // books, and the request as overlay() applied it, are the last sync's.
   sync () {
-    this.syncing = true
-    const p = this.pending = (this.pending || Promise.resolve()).catch(() => {}).then(() => this.#sync())
-    p.finally(() => { if (this.pending === p) this.syncing = false }).catch(() => {})
-    return p
+    this.pending = (this.pending || Promise.resolve()).catch(() => {}).then(() => this.#sync())
+    return this.pending
   }
 
   async settled () {
@@ -157,12 +156,16 @@ export class Catalog {
       this.unavailable = err.message
       return
     }
+    // A render during the sync reads the last sync's books: the request's
+    // fields go with them, at the sync's end.
     const left = o.left.find((l) => l.req === this.id)
-    this.left = left ? { reason: left.reason, with: left.with ?? [] } : null
-    this.changes = o.changes.get(this.id) ?? { changed: [], added: [], removed: [] }
-    this.titles = new Map(o.applied.map((id) => [id, o.requests.get(id).title]))
-    this.requests = o.requests
-    this.added = new Map(o.applied.flatMap((id) => o.changes.get(id).added.map((p) => [p, id])))
+    const request = {
+      left: left ? { reason: left.reason, with: left.with ?? [] } : null,
+      changes: o.changes.get(this.id) ?? { changed: [], added: [], removed: [] },
+      titles: new Map(o.applied.map((id) => [id, o.requests.get(id).title])),
+      requests: o.requests,
+      added: new Map(o.applied.flatMap((id) => o.changes.get(id).added.map((p) => [p, id]))),
+    }
     const root = join(this.wt, BOOKS)
     const names = existsSync(root) ? readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && existsSync(join(root, e.name, 'book.yml'))).map((e) => e.name).sort() : []
     const books = new Map()
@@ -218,6 +221,7 @@ export class Catalog {
       }
     }
     this.books = books
+    Object.assign(this, request)
     this.stamps = stamps
     // A render answered from the last sync's books may still read their
     // folders: those this sync replaced go at the next.

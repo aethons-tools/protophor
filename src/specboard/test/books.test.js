@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import * as books from '../src/books.js'
@@ -135,6 +135,57 @@ test('a sync reads again only the books that changed, and the watcher hears no s
   await c.settled()
   assert.equal(changed, 1)
   c.close()
+})
+
+test('a file replaced by renaming, with the same size and mtime, reads the book again', async (t) => {
+  const { wt, catalog } = await open(t)
+  const pic = join(wt, ARCH, 'images/pic.png')
+  utimesSync(pic, 1_700_000_000, 1_700_000_000)
+  const c = await catalog()
+  const arch = c.books.get('architecture')
+  // rsync -a: a new file of the same size, its mtime kept, renamed in.
+  writeFileSync(pic + '.tmp', 'gif\n')
+  utimesSync(pic + '.tmp', 1_700_000_000, 1_700_000_000)
+  renameSync(pic + '.tmp', pic)
+  await c.sync()
+  assert.notEqual(c.books.get('architecture'), arch)
+  assert.equal(c.page('architecture/INDEX.md').catalog.files.get('images/pic.png').read().toString(), 'gif\n')
+  c.close()
+})
+
+test('until a sync ends, the request as overlay() applied it is the last sync\'s, as the books are', async (t) => {
+  // The book build's catalog() runs in the sync's loop over the books, after
+  // overlay() has applied the request again: it sees what a render would.
+  const seen = []
+  let c = null
+  const load = async () => {
+    const bb = await bookbuild()
+    return {
+      ...bb,
+      catalog: (dir) => {
+        if (c) seen.push([c.requests.get('COV-1').slots.get('1').text, c.added.has('architecture/new.md'), c.changes.added.length])
+        return bb.catalog(dir)
+      },
+    }
+  }
+  const { wt, catalog } = await open(t, { load })
+  c = await catalog()
+  seen.length = 0
+  const dir = join(wt, 'metafore/requests/COV-1')
+  mkdirSync(join(dir, 'architecture'), { recursive: true })
+  writeFileSync(join(dir, 'architecture/new.md'), '---\n---\n# New\n')
+  writeFileSync(join(dir, 'request.yml'), `title: One step
+changelog: The manual counts its steps
+slots:
+  1:
+    anchored: ${hash('one')}
+    text: three
+`)
+  await c.sync()
+  assert.deepEqual(seen, [['two', false, 0]])
+  assert.equal(c.requests.get('COV-1').slots.get('1').text, 'three')
+  assert.equal(c.added.get('architecture/new.md'), 'COV-1')
+  assert.deepEqual(c.changes.added, ['architecture/new.md'])
 })
 
 test('a request overlay leaves out renders as-is, and says why', async (t) => {

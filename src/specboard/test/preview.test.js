@@ -114,16 +114,29 @@ test('a render during a sync answers from the books the last sync read, and the 
   const catalog = await app.preview.catalog('COV-1')
   let release
   hold = new Promise((resolve) => { release = resolve })
-  const synced = catalog.sync()
-  assert.equal(catalog.syncing, true)
+  let done = false
+  const synced = catalog.sync().then(() => { done = true })
   const during = await render(call, 'architecture/INDEX.md')
-  assert.equal(catalog.syncing, true)
+  assert.equal(done, false)
   assert.equal(during.generation, before.generation)
   assert.equal(during.title, 'Index')
   release()
   await synced
-  assert.equal(catalog.syncing, false)
   assert.equal((await render(call, 'architecture/INDEX.md')).generation, before.generation + 1)
+})
+
+test('a page rendered before the book build stopped loading says it did not load, as the others do', { timeout: 60_000 }, async (t) => {
+  let fail = false
+  const load = async () => { if (fail) throw new Error('no unified'); return bookbuild() }
+  const { call, app } = await serve(t, { preview: { load } })
+  assert.equal((await call('POST', '/api/requests/COV-1/render', { file: 'architecture/INDEX.md' })).status, 200)
+  fail = true
+  await (await app.preview.catalog('COV-1')).sync()
+  for (const file of ['architecture/INDEX.md', 'architecture/manual.md']) {
+    const out = await call('POST', '/api/requests/COV-1/render', { file })
+    assert.equal(out.status, 503)
+    assert.match(out.body.error, /the book build did not load .*no unified/)
+  }
 })
 
 test('a page rendered again at the same generation comes from the renders kept; a sync moves it', { timeout: 60_000 }, async (t) => {

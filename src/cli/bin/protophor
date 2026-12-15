@@ -5,11 +5,26 @@
 #
 # A release holds the executable gzipped, protophor-<os>-<arch>.gz, since
 # GitHub takes no file over 100 MB. The first run unpacks it into
-# ~/.cache/protophor/<key>/, beside links to the rest of lib/, so the
-# executable finds lib/ where it is; the plugin's own folder may be read-only.
+# $XDG_CACHE_HOME/protophor/<key>/ (~/.cache/protophor/<key>/ without it),
+# beside links to the rest of lib/, so the executable finds lib/ where it
+# is; the plugin's own folder may be read-only.
 set -eu
-here=$(cd "$(dirname "$0")" && pwd -P)
-lib=$(cd "$here/../lib" 2>/dev/null && pwd -P) || lib="$here/../lib"
+fail() {
+  echo "protophor: $1" >&2
+  exit 2
+}
+# bin/, through the links that lead to this file. cd prints the folder
+# when CDPATH finds it.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case "$link" in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+here=$(cd -P "$(dirname "$self")" >/dev/null && pwd -P)
+lib=$(cd -P "$here/../lib" >/dev/null 2>&1 && pwd -P) || lib="$here/../lib"
 case "$(uname -s)" in
   Linux) os=linux ;;
   Darwin) os=darwin ;;
@@ -23,22 +38,49 @@ esac
 name="protophor-$os-$arch"
 exe="$lib/$name"
 if [ ! -x "$exe" ] && [ -f "$exe.gz" ]; then
-  # The key is lib/'s path: a new version of the plugin is a new folder.
-  cache="${XDG_CACHE_HOME:-$HOME/.cache}/protophor/$(printf '%s' "$lib" | cksum | cut -d ' ' -f 1)"
+  if [ -n "${XDG_CACHE_HOME:-}" ]; then
+    base=$XDG_CACHE_HOME/protophor
+  elif [ -n "${HOME:-}" ]; then
+    base=$HOME/.cache/protophor
+  else
+    fail "no folder to unpack $name.gz into: set HOME or XDG_CACHE_HOME"
+  fi
+  # The key is lib/'s path, then the .gz's size and time: a new version of
+  # the plugin is a new folder, and so is a lib/ changed in place.
+  sum() { cksum | cut -d ' ' -f 1; }
+  stamp=$(stat -c '%s %Y' "$exe.gz" 2>/dev/null || stat -f '%z %m' "$exe.gz") || fail "can't read $exe.gz"
+  libkey=$(printf '%s' "$lib" | sum)
+  cache="$base/$libkey-$(printf '%s' "$stamp" | sum)"
   if [ ! -x "$cache/$name" ]; then
-    mkdir -p "$(dirname "$cache")"
-    tmp=$(mktemp -d "$cache.XXXXXX")
-    trap 'rm -rf "$tmp"' EXIT
+    mkdir -p "$cache" 2>/dev/null && [ -w "$cache" ] || fail "can't write $cache"
+    # The folders of lib/'s other keys (and of the launcher before them,
+    # <lib/'s key>[.XXXXXX]), and of plugins whose lib/ is gone (their links
+    # lead nowhere), are old: removed as far as they can be.
+    for d in "$base"/*; do
+      [ "$d" != "$cache" ] && [ -d "$d" ] || continue
+      case "${d##*/}" in
+        "$libkey" | "$libkey"-* | "$libkey".*) rm -rf "$d" 2>/dev/null || : ;;
+        *) for l in "$d"/*; do
+            if [ -L "$l" ]; then
+              [ -e "$l" ] || rm -rf "$d" 2>/dev/null || :
+              break
+            fi
+          done ;;
+      esac
+    done
     for f in "$lib"/*; do
       case "${f##*/}" in protophor-*) continue ;; esac
-      ln -s "$f" "$tmp/"
+      [ -L "$cache/${f##*/}" ] || ln -s "$f" "$cache/" 2>/dev/null || [ -L "$cache/${f##*/}" ] || fail "can't write $cache"
     done
-    gzip -dc "$exe.gz" >"$tmp/$name"
-    chmod 755 "$tmp/$name"
-    # Another run may have unpacked it first: keep that one.
-    [ -x "$cache/$name" ] || { rm -rf "$cache" && mv "$tmp" "$cache"; }
-    rm -rf "$tmp"
-    trap - EXIT
+    # Unpacked beside it, then renamed over it in one step, so a run sees
+    # the whole executable or none, and one that runs it keeps its own.
+    tmp=$(mktemp "$cache/$name.XXXXXX" 2>/dev/null) || fail "can't write $cache"
+    trap 'rm -f "$tmp"' EXIT
+    trap 'rm -f "$tmp"; exit 129' HUP
+    trap 'rm -f "$tmp"; exit 130' INT
+    trap 'rm -f "$tmp"; exit 143' TERM
+    gzip -dc "$exe.gz" >"$tmp" && chmod 755 "$tmp" && mv -f "$tmp" "$cache/$name" || fail "can't unpack $exe.gz into $cache"
+    trap - EXIT HUP INT TERM
   fi
   exe="$cache/$name"
 fi

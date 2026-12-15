@@ -66,7 +66,7 @@ It runs `${CLAUDE_PLUGIN_ROOT}/bin/protophor board`.
 The executable is built with Node's single-executable support, as `specboard` is today,
 so a studio needs no `node` or `npm`.
 A release holds it gzipped, as `protophor-<os>-<arch>.gz`, because GitHub takes no file over 100 MB.
-The first run unpacks it into `~/.cache/protophor/`, beside links to the rest of `lib/`,
+The first run unpacks it into `$XDG_CACHE_HOME/protophor/` (`~/.cache/protophor/` without it), beside links to the rest of `lib/`,
 since the plugin's own folder may be read-only.
 Every subcommand runs in the repository at the current directory, or at `--root`.
 

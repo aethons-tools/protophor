@@ -20,9 +20,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - plugin/**
-      - src/cli/bin/**
-      - src/cli/sea/**
-      - src/cli/package.json
+      - src/**
 
 concurrency:
   group: release-${{ github.ref }}

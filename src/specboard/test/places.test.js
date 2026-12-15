@@ -62,3 +62,12 @@ test('an offset moves past an edit to its text', () => {
   assert.equal(shiftOffset('one two', 'one 2', 5), 4)
   assert.equal(shiftOffset('same', 'same', 3), 3)
 })
+
+test('an offset moves past each of several edits to its text at once', () => {
+  // "two" stays "two", between two edits.
+  assert.equal(shiftOffset('one two three', '1 two 3', 4), 2)
+  assert.equal(shiftOffset('one two three', '1 two 3', 7), 5)
+  assert.equal(shiftOffset('one two three', '1 two 3', 13), 7)
+  // Within text an edit took out: that edit's start.
+  assert.equal(shiftOffset('one two three', '1 two 3', 10), 6)
+})

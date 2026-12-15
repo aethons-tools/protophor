@@ -5,6 +5,7 @@
 // slot's text. These turn a click, the caret or a selection on the page into
 // a place, and a place back into the page. They stand alone, with no DOM, so
 // test/places.test.js runs them.
+import diff from 'fast-diff'
 
 // parsePlace reads a data-place: {src, from, to}, or null.
 export function parsePlace (value) {
@@ -114,15 +115,22 @@ export function placeAt (places, src, off) {
 }
 
 // shiftOffset moves offset off of text before to where it sits in text
-// after, the same text edited once: past the edit it moves by the length
-// the edit added; within it, to the edit's start.
+// after, the same text edited, by a diff of the two: in text the edits kept,
+// it moves by what they added and took out before it; in text an edit took
+// out, to where that edit starts.
 export function shiftOffset (before, after, off) {
   if (before == null || after == null || before === after) return off
-  let head = 0
-  while (head < before.length && head < after.length && before[head] === after[head]) head++
-  let tail = 0
-  while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++
-  if (off <= head) return off
-  if (off >= before.length - tail) return off + after.length - before.length
-  return head
+  let from = 0
+  let to = 0
+  for (const [op, text] of diff(before, after)) {
+    if (op === diff.INSERT) {
+      to += text.length
+      continue
+    }
+    if (op === diff.EQUAL && off <= from + text.length) return to + off - from
+    if (op === diff.DELETE && off < from + text.length) return to
+    from += text.length
+    if (op === diff.EQUAL) to += text.length
+  }
+  return to
 }

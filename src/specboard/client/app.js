@@ -12,7 +12,7 @@ import { yCollab } from 'y-codemirror.next'
 import { WebsocketProvider } from 'y-websocket'
 import * as Y from 'yjs'
 import { markdown } from './markdown.js'
-import { around, lineOf, pairMarks, parsePlace, placeAt, slotOf, sourceOffset, textOffset } from './places.js'
+import { around, lineOf, pairMarks, parsePlace, placeAt, shiftOffset, slotOf, sourceOffset, textOffset } from './places.js'
 
 const $ = (id) => document.getElementById(id)
 function el (tag, props = {}, ...kids) {
@@ -319,13 +319,15 @@ async function openPage (file, { hash = null, first = false, push = true } = {})
 // with its diagrams once the draft shows, or once typing pauses for 2 s.
 // A render for an edit made elsewhere (a poll, the server telling of a
 // change, the diagrams) waits while the person has text selected on the
-// page, and comes once they clear it (held).
+// page, and comes once they clear it (held); the line under the page says
+// so.
 async function render ({ diagrams = false, elsewhere = false } = {}) {
   const { id, file } = state
   if (!id || !file) return
   const hold = () => {
     if (!elsewhere || !selecting()) return false
     state.held = { diagrams: diagrams || !!state.held?.diagrams }
+    $('issues').textContent = [state.issues, 'The page changed: clear the selection to see it.'].filter(Boolean).join(' ')
     return true
   }
   if (hold()) return
@@ -356,6 +358,7 @@ async function paintPage (out, kept = null) {
   const article = doc.getElementById('doc')
   if (!out) {
     state.painted = null
+    state.issues = ''
     article.replaceChildren()
     doc.getElementById('gutter').replaceChildren()
     doc.getElementById('peers').replaceChildren()
@@ -382,7 +385,8 @@ async function paintPage (out, kept = null) {
   const issues = []
   if (out.unresolved) issues.push(`${out.unresolved} link${out.unresolved > 1 ? 's name' : ' names'} no page or section (in red).`)
   if (out.diagrams !== 'draft' && out.diagrams !== 'rendered') issues.push(`The diagrams did not render: ${out.diagrams}`)
-  $('issues').textContent = issues.join(' ')
+  state.issues = issues.join(' ')
+  $('issues').textContent = state.issues
   if (same) return
   const target = state.hash && doc.getElementById(state.hash)
   const change = state.first && article.querySelector('.sb-mine')
@@ -567,28 +571,32 @@ function selecting () {
 }
 
 // keepSelection is the selection or caret on the page as places, {anchor,
-// focus}, to put back once the page renders again; or null.
+// focus}, with the sources they are offsets in, to put back once the page
+// renders again; or null.
 function keepSelection () {
   const sel = frame.contentWindow?.getSelection()
   const article = fdoc()?.getElementById('doc')
   if (!sel?.rangeCount || !state.page || !article?.contains(sel.anchorNode) || !article.contains(sel.focusNode)) return null
   const anchor = pointOf(sel.anchorNode, sel.anchorOffset)
   const focus = sel.isCollapsed ? anchor : pointOf(sel.focusNode, sel.focusOffset)
-  return anchor && focus ? { anchor, focus } : null
+  return anchor && focus ? { anchor, focus, sources: state.page.sources } : null
 }
 
-// restoreSelection puts a selection kept as places back on the page.
+// restoreSelection puts a selection kept as places back on the page, each
+// offset moved past an edit to its text since.
 function restoreSelection (kept) {
   if (!kept) return
-  const a = domPoint(kept.anchor)
-  const b = domPoint(kept.focus)
+  const moved = ({ src, off }) => ({ src, off: shiftOffset(kept.sources[src], state.page.sources[src], off) })
+  const a = domPoint(moved(kept.anchor))
+  const b = domPoint(moved(kept.focus))
   if (a && b) frame.contentWindow.getSelection().setBaseAndExtent(a.node, a.offset, b.node, b.offset)
 }
 
 // domPoint is pointOf turned round: the text node and offset of a place
-// {src, off} on the page; or null.
+// {src, off} on the page, in text that shows (a change's <del> is hidden,
+// its <ins> shows); or null.
 function domPoint ({ src, off }) {
-  const els = [...fdoc().getElementById('doc').querySelectorAll('[data-place]')]
+  const els = [...fdoc().getElementById('doc').querySelectorAll('[data-place]')].filter((e) => !e.closest('.sb-hidden'))
   const i = placeAt(els.map((e) => parsePlace(e.dataset.place)), src, off)
   if (i < 0) return null
   const e = els[i]

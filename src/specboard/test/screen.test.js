@@ -159,6 +159,19 @@ test('a render that paints anew puts the selection back by its places', { skip, 
   assert.deepEqual(await selected(page), { text: 'tep', at: 'Steps', offset: 1, collapsed: false })
 })
 
+test('a selection in a change\'s new text comes back on the same text after an edit before it', { skip, timeout: 120_000 }, async (t) => {
+  const { base, page } = await serve(t)
+  await openManual(page, base)
+  await page.evaluate(() => document.getElementById('frame').contentDocument.querySelector('#doc ins.sb-mine').click())
+  await page.waitForSelector('#peditor .cm-content[contenteditable="true"]')
+  await select(page, '#doc ins.sb-mine', 1, 3)
+  await page.focus('#peditor .cm-content')
+  await page.keyboard.press('Home')
+  await page.keyboard.type('QQ')
+  await page.waitForFunction(() => document.getElementById('frame').contentDocument.querySelector('#doc ins.sb-mine')?.textContent === 'QQtwo', { timeout: 15_000 })
+  assert.deepEqual(await selected(page), { text: 'wo', at: 'QQtwo', offset: 3, collapsed: false })
+})
+
 test('an edit made elsewhere waits while text on the page is selected, and shows once it\'s cleared', { skip, timeout: 120_000 }, async (t) => {
   const { root, base, page } = await serve(t)
   await openManual(page, base)
@@ -171,9 +184,11 @@ test('an edit made elsewhere waits while text on the page is selected, and shows
   await new Promise((resolve) => setTimeout(resolve, 300))
   assert.equal(await slotText(page), 'two')
   assert.ok(await tagged(page), 'the page was painted again')
+  assert.equal(await page.$eval('#issues', (e) => e.textContent), 'The page changed: clear the selection to see it.')
   assert.deepEqual(await selected(page), { text: 'Manual', at: 'Manual', offset: 0, collapsed: false })
 
   await select(page, '#doc h1', 3)
   await page.waitForFunction(() => document.getElementById('frame').contentDocument.querySelector('#doc ins.sb-mine')?.textContent === 'three', { timeout: 15_000 })
   assert.deepEqual(await selected(page), { text: '', at: 'Manual', offset: 3, collapsed: true })
+  assert.equal(await page.$eval('#issues', (e) => e.textContent), '')
 })

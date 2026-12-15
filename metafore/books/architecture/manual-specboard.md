@@ -143,11 +143,15 @@ and shows the `<del>`'s text in the `<ins>`'s tooltip.
 An `<ins>` with no `<del>` of its slot is an insert, and a `<del>` with no `<ins>` a delete.
 Another open request's anchors on the page, of a request not in this one's `after`, render as the as-is text, with that request's id in the gutter.
 On each edit, anyone's, to a slot on the page, the server renders the page again.
-The screen paints a render only when it differs from what the page shows,
-and then puts back the person's selection or caret by its places.
-While the person has text selected on the page, a render for an edit made elsewhere waits until they clear it;
-their own edits, typed in the panel, show as they type.
 The screen shows it in the books' own style sheet, `src/bookbuild/ui/book.css`.
+It paints a render only when it differs from what the page shows,
+and then puts back the person's selection or caret by its places,
+each moved past an edit to its text since:
+an end inside the edited text moves to the edit's start, and a caret past the end of shortened text goes to its end.
+While the person has text selected on the page, a render waits until they clear it,
+and the line under the page says the page changed.
+That holds for every render but those after the person's own **+**, **Enter**, **Delete**, **Drop** or **Save**,
+and not while they type in the panel: then each edit, theirs or anyone's, shows at once.
 A link that names no page or section shows red, and the line under the page counts them.
 A `mermaid` fence shows its source until typing pauses for 2 s;
 then the book build's `diagrams.js` renders it with headless Chrome and, run from source, the books' `mmdc` (`src/node_modules`; the plugin: [](protophor-plugin.md)),

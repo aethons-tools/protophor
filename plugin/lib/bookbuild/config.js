@@ -136,11 +136,14 @@ export function named (cfg, root) {
 
 // repoName is the name of the repository at root: the last part of its
 // origin's URL, without .git, so not the checkout's folder (a Jam studio's
-// is workspace); root's folder's name when it has no origin.
+// is workspace); root's folder's name when it has no origin, or when root
+// isn't the top level of a repository (git would find the origin of a
+// checkout around it).
 export function repoName (root) {
+  const git = (...args) => execFileSync('git', ['-C', root, ...args], { stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8').trim()
   let url = ''
   try {
-    url = execFileSync('git', ['-C', root, 'remote', 'get-url', 'origin'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8').trim()
+    if (fs.realpathSync(git('rev-parse', '--show-toplevel')) === fs.realpathSync(root)) url = git('remote', 'get-url', 'origin')
   } catch {}
   return url.replace(/\/+$/, '').replace(/\.git$/, '').split(/[/:]/).pop() || path.basename(path.resolve(root))
 }

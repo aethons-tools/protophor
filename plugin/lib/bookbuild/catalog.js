@@ -10,9 +10,10 @@ import { headings, parsePage, text, walk } from './lib/tree.js'
 
 // A file of the book that the site publishes is in a folder of one of these names.
 const FILE_FOLDERS = /(^|\/)(images|attachments)\//
-// A book.yml's label: empty, or a prefix ending in / with nothing that a
-// district's glob reads as a pattern (metafore-map.md, "Globs").
-const LABEL = /^(?:[^\s*?[\\]+\/)?$/
+// A book.yml's label: empty, or segments each ending in /, none empty, . or
+// .., with nothing that a district's glob reads as a pattern (metafore-map.md,
+// "Page labels").
+const LABEL = /^(?:(?!\.\.?\/)[^\s*?[\\/]+\/)*$/
 // The Changes page, which the site step places (book-build.md, "The catalog").
 const CHANGES = 'changes.md'
 
@@ -45,7 +46,7 @@ export function catalog (dir, { ref } = {}) {
     if (typeof book[field] !== 'string') messages.push({ level: 'error', file: 'book.yml', line: 1, message: `book.yml has no ${field}` })
   }
   if (typeof book.label !== 'string' || !LABEL.test(book.label)) {
-    messages.push({ level: 'error', code: 'bad-label', file: 'book.yml', line: 1, message: 'book.yml\'s label is not a prefix of labels, ending in / with no space, *, ?, [ or \\, such as arch/' })
+    messages.push({ level: 'error', code: 'bad-label', file: 'book.yml', line: 1, message: 'book.yml\'s label is not a prefix of labels, ending in / with no empty, . or .. part and no space, *, ?, [ or \\, such as arch/' })
     book.label = ''
   }
   const pages = new Map()

@@ -8,8 +8,10 @@ const areaOf = (nav) => posix.dirname(nav) === '.' ? '' : posix.dirname(nav)
 // tree is the books' pages in nav order, from catalog (a request's Catalog,
 // as it last synced). Each book has its folder name (book), name, title and
 // items: a nav heading ({heading}) or a page ({area, path, file, label,
-// depth, flag}, path being the page's path in the book and file its path
-// under metafore/books/); the pages no nav lists follow, under "Not in nav",
+// depth, flag, source}, path being the page's path in the book, file its
+// path under metafore/books/ and source its file in the repository,
+// catalog.source's: metafore/books/<file>, or metafore/requests/<id>/<file>
+// for a page a request adds); the pages no nav lists follow, under "Not in nav",
 // and the pages the request removes, under "Removed" ({removed: true}).
 // flag is the request's: new, changed or null. A book that doesn't load has
 // no items and its error.
@@ -35,6 +37,7 @@ function bookTree (book, catalog, flags) {
     area: areaOfPage(areas, path),
     path,
     file: `${book}/${path}`,
+    source: catalog.source(`${book}/${path}`),
     // catalog() titles a nav entry with no text by its page's title, else its path.
     label: (text !== path && text) || c.pages.get(path).title || posix.basename(path, '.md'),
     depth,
@@ -64,7 +67,7 @@ function bookTree (book, catalog, flags) {
   if (removed.length) {
     items.push({ heading: 'Removed' }, ...removed.map((r) => {
       const path = r.page.slice(book.length + 1)
-      return { area: areaOfPage(areas, path), path, file: r.page, label: posix.basename(path, '.md'), depth: 1, flag: 'removed', removed: true }
+      return { area: areaOfPage(areas, path), path, file: r.page, label: posix.basename(path, '.md'), depth: 1, flag: 'removed', removed: true, source: catalog.source(r.page) }
     }))
   }
   // Prototypes: the .html files in each attachments/ folder, by the folder

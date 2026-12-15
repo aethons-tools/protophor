@@ -67,6 +67,7 @@ The screen follows [the whiteboard prototype](attachments/specboard-prototype.ht
 Its URL names the open request and page, `?request=<id>&page=<file>`:
 a reload or a shared link opens them, and the first request when it names none that is open;
 opening a page or another request adds a history entry, so **Back** returns to the one before.
+It also keeps the page tree's view, `view=files` for **Files**, and `tree=folded` when the tree is folded.
 
 ![The whiteboard with a request open: the pages, the page rendered with the request applied, and a change's panel](images/specboard-request.png)
 
@@ -76,7 +77,8 @@ The bar also shows the last checkpoint, or when the next one is due,
 and whether the request has changes not committed or commits not pushed,
 and **Check**.
 When a checkpoint fails, it says so; hover for why, such as a merge to do by hand.
-* **Pages**, on the left: both books' trees in nav order, as the book build's catalog has the pages and nav ([The catalog](book-build.md#the-catalog)),
+* **Pages**, on the left, in one of two views, picked at its top:
+**Pages**, the default, has both books' trees in nav order, as the book build's catalog has the pages and nav ([The catalog](book-build.md#the-catalog)),
 with the request applied,
 under the headings in its `nav.md` files,
 then the pages no nav lists,
@@ -85,6 +87,10 @@ the nav entry's text, else the page's title, else its filename;
 with its path in the book as the tooltip.
 The tree stays where it is scrolled to: opening a page only marks it, and the tree is built again only when its pages change.
 A book that doesn't load shows why under its title, with no pages: a `book.yml` that doesn't parse, say.
+**Files** has the same pages by their file in the repository, under their folder, both sorted by name:
+`metafore/books/<book>/…` for a page on `main`, `metafore/requests/<id>/…` for a page a request adds,
+so the paths a person sees are the paths the session works on.
+`«` at the top folds the tree to a narrow strip, and `»` opens it again; the open page stays as it is.
 A page the request adds is flagged `+`, a page the request changes `●`,
 and the pages it removes are listed, struck through, under **Removed** at the end of their book.
 **New page** and **Remove** change the request's pages ([Pages](manual-specboard-marks.md#pages)).
@@ -103,7 +109,7 @@ and keys on the page place a change: `+` inserts, **Enter** changes the selectio
 ([Editing on the page](manual-specboard-marks.md#editing-on-the-page)).
 Everyone's selection shows under their name ([Co-editing](manual-specboard-coediting.md)),
 and Check's findings ([](manual-specboard-check.md)) show in the gutter.
-The page's bar shows who else has it open, and has **Source**, on a page the request adds.
+The page's bar shows its file in the repository, as **Files** names it, who else has it open, and has **Source**, on a page the request adds.
 * **Panel**, floating beside the change it opens from:
 the original text, read-only, and the current text, the slot's, in a Markdown editor that everyone types in at once;
 the change's request and slot; and **Drop**, which removes the change.

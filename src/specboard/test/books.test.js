@@ -38,6 +38,8 @@ test('the tree: each book\'s nav.md files in order and depth, then pages no nav 
   assert.deepEqual(arch.items.filter((it) => !it.heading).map((it) => it.label),
     ['Index', 'The manual', 'Diagrams', 'ADR 1', 'Serving', 'orphan'])
   assert.equal(arch.items[0].file, 'architecture/INDEX.md')
+  // A page on main is in the repository under metafore/books/.
+  assert.equal(arch.items[0].source, 'metafore/books/architecture/INDEX.md')
   assert.equal(arch.items.find((it) => it.path === 'usage/serve.md').area, 'usage')
   assert.deepEqual(arch.attachments, { '': ['proto.html'], usage: ['serve.html'] })
   assert.deepEqual([help.title, names(help)], ['Jam manual', ['*index.md']])
@@ -67,6 +69,11 @@ slots:
     '.Removed', '*orphan.md removed',
   ])
   assert.equal(arch.items.at(-1).removed, true)
+  // A page the request adds is in the repository in the request's
+  // directory; a page it removes, still in the books.
+  assert.equal(arch.items.find((it) => it.path === 'usage/new.md').source, 'metafore/requests/COV-1/architecture/usage/new.md')
+  assert.equal(arch.items.find((it) => it.path === 'manual.md').source, 'metafore/books/architecture/manual.md')
+  assert.equal(arch.items.at(-1).source, 'metafore/books/architecture/orphan.md')
   assert.ok(c.page('architecture/usage/new.md'))
   assert.equal(c.page('architecture/orphan.md'), null)
 })

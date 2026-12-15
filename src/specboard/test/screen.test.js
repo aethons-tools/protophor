@@ -47,16 +47,16 @@ test('the URL holds the request and the page: a load opens them, a click adds a 
   assert.equal(await page.$eval('#request', (e) => e.value), 'COV-2')
   assert.match(await page.$eval('#rtitle', (e) => e.textContent), /^COV-2: Boards/)
   assert.ok((await treeFiles(page)).includes('architecture/manual-boards.md'))
-  assert.equal(await path(page), 'architecture/manual.md')
+  assert.equal(await path(page), 'metafore/books/architecture/manual.md')
   assert.deepEqual(await current(page), ['architecture/manual.md'])
 
   await page.click('#tree a[data-file="architecture/INDEX.md"]')
-  await page.waitForFunction(() => document.querySelector('#path').textContent === 'architecture/INDEX.md')
+  await page.waitForFunction(() => document.querySelector('#path').textContent === 'metafore/books/architecture/INDEX.md')
   assert.deepEqual(new URL(page.url()).searchParams.get('page'), 'architecture/INDEX.md')
   assert.deepEqual(await current(page), ['architecture/INDEX.md'])
 
   await page.goBack()
-  await page.waitForFunction(() => document.querySelector('#path').textContent === 'architecture/manual.md')
+  await page.waitForFunction(() => document.querySelector('#path').textContent === 'metafore/books/architecture/manual.md')
   assert.deepEqual(await current(page), ['architecture/manual.md'])
   assert.equal(new URL(page.url()).searchParams.get('request'), 'COV-2')
 
@@ -81,7 +81,7 @@ test('the tree stays put: a click marks the page in it, and a poll with no chang
   const tagged = () => page.$eval('#tree a[data-file="architecture/usage/serve.md"]', (a) => a.tagged === true)
   await tag()
   await page.click('#tree a[data-file="architecture/usage/serve.md"]')
-  await page.waitForFunction(() => document.querySelector('#path').textContent === 'architecture/usage/serve.md')
+  await page.waitForFunction(() => document.querySelector('#path').textContent === 'metafore/books/architecture/usage/serve.md')
   assert.ok(await tagged(), 'a click built the tree again')
   assert.deepEqual(await current(page), ['architecture/usage/serve.md'])
 
@@ -100,6 +100,55 @@ test('the tree stays put: a click marks the page in it, and a poll with no chang
   assert.equal(await tagged(), false)
   assert.equal(await tree.evaluate((e) => e.scrollTop), 40)
   assert.deepEqual(await current(page), ['architecture/usage/serve.md'])
+})
+
+test('the Files view: the pages by their file in the repository, a request\'s own under its directory, kept in the URL', { skip, timeout: 120_000 }, async (t) => {
+  const { base, page } = await serve(t)
+  await page.goto(`${base}/?request=COV-2&page=${encodeURIComponent('architecture/manual-boards.md')}`)
+  await page.waitForFunction(() => document.querySelector('#tree a.on'))
+  assert.equal(await path(page), 'metafore/requests/COV-2/architecture/manual-boards.md')
+  await page.click('#vfiles')
+  await page.waitForFunction(() => document.querySelector('#tree h4.dir'))
+  assert.equal(new URL(page.url()).searchParams.get('view'), 'files')
+  const groups = await page.$$eval('#tree h4.dir', (hs) => hs.map((h) => {
+    const names = []
+    for (let n = h.nextElementSibling; n && n.tagName === 'A'; n = n.nextElementSibling) names.push(n.firstChild.textContent)
+    return [h.textContent, names]
+  }))
+  assert.deepEqual(groups.find(([dir]) => dir === 'metafore/requests/COV-2/architecture/'), ['metafore/requests/COV-2/architecture/', ['manual-boards.md']])
+  assert.ok(groups.find(([dir]) => dir === 'metafore/books/architecture/')[1].includes('manual.md'))
+  assert.deepEqual(await current(page), ['architecture/manual-boards.md'])
+  // A reload keeps the view; Pages takes it out of the URL.
+  await page.reload()
+  await page.waitForFunction(() => document.querySelector('#tree h4.dir') && document.querySelector('#tree a.on'))
+  await page.click('#vpages')
+  await page.waitForFunction(() => !document.querySelector('#tree h4.dir') && document.querySelector('#tree a[data-file]'))
+  assert.equal(new URL(page.url()).searchParams.get('view'), null)
+})
+
+test('folding the tree keeps the open page as it is, and stays in the URL', { skip, timeout: 120_000 }, async (t) => {
+  const { base, page } = await serve(t)
+  await openManual(page, base)
+  await tag(page)
+  const width = () => page.$eval('.treecol', (e) => e.getBoundingClientRect().width)
+  const wide = await width()
+  await page.click('#fold')
+  await page.waitForFunction(() => new URLSearchParams(location.search).get('tree') === 'folded')
+  assert.ok(await width() < 50, `the folded tree is ${await width()} px wide`)
+  assert.equal(await page.$eval('#tree', (e) => e.offsetParent), null)
+  assert.ok(await tagged(page), 'folding painted the page again')
+  assert.equal(await path(page), 'metafore/books/architecture/manual.md')
+  assert.equal(new URL(page.url()).searchParams.get('page'), 'architecture/manual.md')
+  // A reload keeps it folded, and the page.
+  await page.reload()
+  await page.waitForFunction(() => document.getElementById('frame').contentDocument.querySelector('#doc ins.sb-mine'))
+  assert.ok(await width() < 50)
+  await tag(page)
+  await page.click('#fold')
+  await page.waitForFunction(() => new URLSearchParams(location.search).get('tree') === null)
+  assert.equal(await width(), wide)
+  assert.ok(await tagged(page), 'opening the tree painted the page again')
+  assert.deepEqual(await current(page), ['architecture/manual.md'])
 })
 
 // The open page, in the frame: openManual opens COV-1's manual.md, whose

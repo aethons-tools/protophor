@@ -32,8 +32,10 @@
   .doc .sb-after { opacity:.85; }
   /* Another request's change, not applied: its as-is text. */
   .doc .sb-other { cursor:pointer; box-shadow:inset 0 -2px 0 #afb8c1; }
-  /* A page the request adds is its text throughout. */
+  /* A page the request adds is its text throughout: all of it green, as an
+     insert is. */
   .doc.specboard-new { background:#f3fcf5; box-shadow:-6px 0 0 #dafbe1; }
+  .doc.specboard-new span[data-place], .doc.specboard-new pre { background:#dafbe1; box-shadow:inset 0 -2px 0 #1a7f37; }
   /* Everyone else's selection, under their name. */
   .sb-peer { position:absolute; border-bottom:2px solid; background:rgba(191,57,137,.08); pointer-events:none; }
   .sb-name { position:absolute; top:-15px; left:0; font:10px system-ui, sans-serif; color:#fff; padding:0 3px; border-radius:3px; white-space:nowrap; }

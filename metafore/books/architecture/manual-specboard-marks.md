@@ -4,7 +4,7 @@ read_when: A whiteboard change lands in the wrong place, is refused, or its slot
 owns: How the whiteboard places and drops anchors and writes slots, where a change can't go, Re-anchor, New page, Remove and Restore, writing after a request, the page tree's flags, the Request tab, and GET /api/requests/<id>/changes. Does NOT own the request format and the hash (metafore-requests.md), the writer `requests/edit.js` (metafore-requests.md), the rendered page and the screen (manual-specboard.md), or the slots' co-editing (manual-specboard-coediting.md).
 prereqs: manual-specboard.md for the screen and the rendered page; metafore-requests.md for the anchors, slots, and hashes
 tier: leaf
-updated: 2026-12-13
+updated: 2026-12-15
 ---
 
 # Spec whiteboard: changes, anchors, and slots
@@ -84,7 +84,7 @@ after the last entry in the same directory, at its depth,
 as a `::mf-insert` entry whose slot's text is the link.
 A new image or attachment is a file in the request's directory too.
 
-A page the request adds is the request's text throughout, so it renders all green, and its file is what's edited:
+A page the request adds is the request's text throughout, so it renders at once, all its text green as an insert's is, and its file is what's edited:
 clicking a block opens the panel with the block's Markdown,
 `+`, **Enter** and **Delete** edit the file where they land,
 and **Source** opens the whole file, front matter included, in the panel.

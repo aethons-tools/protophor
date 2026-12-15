@@ -95,3 +95,15 @@ export function holds (text, start, end, { before, text: span, after }) {
   return start >= before.length && text.slice(start - before.length, start) === before &&
     text.slice(start, end) === span && text.slice(end, end + after.length) === after
 }
+
+// placeAt is the index, in places ([{src, from, to}], null for none), of the
+// narrowest place of src that holds offset off: where a point kept as a
+// place goes back on a page rendered again. -1 when none holds it.
+export function placeAt (places, src, off) {
+  let best = -1
+  places.forEach((p, i) => {
+    if (!p || p.src !== src || off < p.from || off > p.to) return
+    if (best < 0 || p.to - p.from < places[best].to - places[best].from) best = i
+  })
+  return best
+}

@@ -18,7 +18,7 @@ const fg = /^function fileGroups \(books\) \{\n[\s\S]*?\n\}\n/m.exec(source)
 assert.ok(fg, 'client/app.js has no `function fileGroups (books) {` … `}` at the start of its lines')
 const fileGroups = new Function(`${fg[0]}return fileGroups`)()
 
-test('the Files view groups the pages by their file\'s folder in the repository, both sorted by name', () => {
+test('the Files view groups the pages by their file\'s folder in the books, a page a request adds where it goes, both sorted by name', () => {
   const page = (source, extra) => ({ source, file: source.replace(/^metafore\/(books|requests\/[^/]+)\//, ''), ...extra })
   const groups = fileGroups([
     { items: [
@@ -32,11 +32,11 @@ test('the Files view groups the pages by their file\'s folder in the repository,
     { items: [page('metafore/books/help/index.md')] },
   ])
   assert.deepEqual(groups.map((g) => [g.dir, g.items.map((it) => it.name)]), [
-    ['metafore/books/architecture', ['INDEX.md', 'manual.md', 'orphan.md']],
+    ['metafore/books/architecture', ['INDEX.md', 'manual-boards.md', 'manual.md', 'orphan.md']],
     ['metafore/books/architecture/usage', ['serve.md']],
     ['metafore/books/help', ['index.md']],
-    ['metafore/requests/COV-2/architecture', ['manual-boards.md']],
   ])
-  assert.equal(groups[0].items[2].removed, true)
-  assert.equal(groups[3].items[0].file, 'architecture/manual-boards.md')
+  assert.equal(groups[0].items[3].removed, true)
+  assert.equal(groups[0].items[1].file, 'architecture/manual-boards.md')
+  assert.equal(groups[0].items[1].source, 'metafore/requests/COV-2/architecture/manual-boards.md')
 })

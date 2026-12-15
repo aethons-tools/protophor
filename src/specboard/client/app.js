@@ -106,8 +106,9 @@ function treeLink (it) {
 }
 
 // fileGroups is the Files view of the tree: the books' pages, the removed
-// ones too, by the folder of their file in the repository (their source,
-// src/books.js), the folders and the files in each sorted by name.
+// ones too, by the folder of their file in the books, metafore/books/<file>
+// (src/books.js), so a page a request adds is where the request puts it;
+// the folders and the files in each sorted by name.
 // It stands alone: test/tree.test.js runs it outside the browser.
 function fileGroups (books) {
   const byName = (a, b) => a < b ? -1 : a > b ? 1 : 0
@@ -115,10 +116,11 @@ function fileGroups (books) {
   for (const b of books) {
     for (const it of b.items) {
       if (it.heading) continue
-      const at = it.source.lastIndexOf('/')
-      const dir = it.source.slice(0, at)
+      const target = `metafore/books/${it.file}`
+      const at = target.lastIndexOf('/')
+      const dir = target.slice(0, at)
       if (!dirs.has(dir)) dirs.set(dir, [])
-      dirs.get(dir).push({ ...it, name: it.source.slice(at + 1) })
+      dirs.get(dir).push({ ...it, name: target.slice(at + 1) })
     }
   }
   return [...dirs.keys()].sort(byName).map((dir) => ({ dir, items: dirs.get(dir).sort((a, b) => byName(a.name, b.name)) }))
@@ -127,7 +129,8 @@ function fileGroups (books) {
 // paintTree builds the tree again only when its pages or its view changed
 // since it was built, keeping where it is scrolled to; else it marks the
 // open page. The Pages view has the books in nav order, the Files view
-// their pages by their file in the repository.
+// their pages by their file in the books, each titled with its file in the
+// repository.
 function paintTree () {
   const tree = $('tree')
   $('vpages').classList.toggle('on', state.view !== 'files')

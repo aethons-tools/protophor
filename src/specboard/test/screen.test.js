@@ -102,7 +102,7 @@ test('the tree stays put: a click marks the page in it, and a poll with no chang
   assert.deepEqual(await current(page), ['architecture/usage/serve.md'])
 })
 
-test('the Files view: the pages by their file in the repository, a request\'s own under its directory, kept in the URL', { skip, timeout: 120_000 }, async (t) => {
+test('the Files view: the pages by their file in the books, a page the request adds where it goes, kept in the URL', { skip, timeout: 120_000 }, async (t) => {
   const { base, page } = await serve(t)
   await page.goto(`${base}/?request=COV-2&page=${encodeURIComponent('architecture/manual-boards.md')}`)
   await page.waitForFunction(() => document.querySelector('#tree a.on'))
@@ -115,8 +115,10 @@ test('the Files view: the pages by their file in the repository, a request\'s ow
     for (let n = h.nextElementSibling; n && n.tagName === 'A'; n = n.nextElementSibling) names.push(n.firstChild.textContent)
     return [h.textContent, names]
   }))
-  assert.deepEqual(groups.find(([dir]) => dir === 'metafore/requests/COV-2/architecture/'), ['metafore/requests/COV-2/architecture/', ['manual-boards.md']])
-  assert.ok(groups.find(([dir]) => dir === 'metafore/books/architecture/')[1].includes('manual.md'))
+  assert.ok(!groups.some(([dir]) => dir.startsWith('metafore/requests/')))
+  const books = groups.find(([dir]) => dir === 'metafore/books/architecture/')[1]
+  assert.ok(books.includes('manual.md') && books.includes('manual-boards.md'))
+  assert.equal(await page.$eval('#tree a[data-file="architecture/manual-boards.md"]', (a) => a.title), 'metafore/requests/COV-2/architecture/manual-boards.md (new)')
   assert.deepEqual(await current(page), ['architecture/manual-boards.md'])
   // A reload keeps the view; Pages takes it out of the URL.
   await page.reload()
@@ -172,6 +174,30 @@ const selected = (page) => page.evaluate(() => {
 const tag = (page) => page.evaluate(() => { for (const e of document.getElementById('frame').contentDocument.querySelectorAll('#doc *')) e.tagged = true })
 const tagged = (page) => page.evaluate(() => [...document.getElementById('frame').contentDocument.querySelectorAll('#doc *')].every((e) => e.tagged === true))
 const slotText = (page) => page.evaluate(() => document.getElementById('frame').contentDocument.querySelector('#doc ins.sb-mine')?.textContent)
+test('a page the request adds shows at once, all its text marked added, as an insert is', { skip, timeout: 120_000 }, async (t) => {
+  const { base, page } = await serve(t)
+  await page.goto(`${base}/?request=COV-2`)
+  await page.waitForFunction(() => document.querySelector('#tree a[data-file]'))
+  await page.click('#newpage')
+  await page.waitForSelector('#mform input[name="path"]')
+  await page.type('#mform input[name="path"]', 'manual-cards.md')
+  await page.type('#mform input[name="title"]', 'Cards')
+  await page.click('#mok')
+  await page.waitForFunction(() => document.getElementById('frame').contentDocument?.querySelector('#doc.specboard-new h1 span'), { timeout: 15_000 })
+  const styles = await page.evaluate(() => {
+    const doc = document.getElementById('frame').contentDocument
+    const look = (e) => { const s = doc.defaultView.getComputedStyle(e); return [s.backgroundColor, s.boxShadow] }
+    const ins = doc.createElement('ins')
+    ins.className = 'sb-insert'
+    doc.getElementById('doc').append(ins)
+    const want = look(ins)
+    ins.remove()
+    return { want, heading: look(doc.querySelector('#doc h1 span')) }
+  })
+  assert.deepEqual(styles.heading, styles.want)
+  assert.equal(await path(page), 'metafore/requests/COV-2/architecture/manual-cards.md')
+})
+
 // edit changes slot 1's text on disk, as the session would.
 function edit (root, text) {
   const file = join(requests.worktree(root, 'COV-1'), 'metafore/requests/COV-1/request.yml')

@@ -89,9 +89,9 @@ the nav entry's text, else the page's title, else its filename;
 with its path in the book as the tooltip.
 The tree stays where it is scrolled to: opening a page only marks it, and the tree is built again only when its pages change.
 A book that doesn't load shows why under its title, with no pages: a `book.yml` that doesn't parse, say.
-**Files** has the same pages by their file in the repository, under their folder, both sorted by name:
-`metafore/books/<book>/…` for a page on `main`, `metafore/requests/<id>/…` for a page a request adds,
-so the paths a person sees are the paths the session works on.
+**Files** has the same pages by their file in the books, `metafore/books/<book>/…`, under their folder, both sorted by name.
+A page a request adds is in its place there, at the path the request puts it at when it's applied,
+though its file is under `metafore/requests/<id>/…` until then: its tooltip names that file.
 `«` at the top folds the tree to a narrow strip, and `»` opens it again; the open page stays as it is.
 A page the request adds is flagged `+`, a page the request changes `●`,
 and the pages it removes are listed, struck through, under **Removed** at the end of their book.
@@ -111,7 +111,7 @@ and keys on the page place a change: `+` inserts, **Enter** changes the selectio
 ([Editing on the page](manual-specboard-marks.md#editing-on-the-page)).
 Everyone's selection shows under their name ([Co-editing](manual-specboard-coediting.md)),
 and Check's findings ([](manual-specboard-check.md)) show in the gutter.
-The page's bar shows its file in the repository, as **Files** names it, who else has it open, and has **Source**, on a page the request adds.
+The page's bar shows its file in the repository, `metafore/requests/<id>/…` for a page the request adds, who else has it open, and has **Source**, on a page the request adds.
 * **Panel**, floating beside the change it opens from:
 the original text, read-only, and the current text, the slot's, in a Markdown editor that everyone types in at once;
 the change's request and slot; and **Drop**, which removes the change.

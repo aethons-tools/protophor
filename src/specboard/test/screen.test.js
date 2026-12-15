@@ -290,6 +290,21 @@ test('with text selected, an edit to another page leaves the page and the select
   assert.deepEqual(await selected(page), { text: 'Manual', at: 'Manual', offset: 0, collapsed: false })
 })
 
+test('a render held while text is selected shows once focus moves to the panel', { skip, timeout: 120_000 }, async (t) => {
+  const { root, base, page } = await serve(t)
+  await openManual(page, base)
+  await select(page, '#doc h1', 0, 6)
+  edit(root, 'three')
+  await page.waitForFunction(() => document.getElementById('issues').textContent.includes('clear the selection'), { timeout: 15_000 })
+  assert.equal(await slotText(page), 'two')
+  // Enter opens the change dialog, and focus goes to its text.
+  await page.evaluate(() => document.getElementById('frame').contentDocument.getElementById('doc').focus())
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.activeElement?.id === 'ptext')
+  await page.waitForFunction(() => document.getElementById('frame').contentDocument.querySelector('#doc ins.sb-mine')?.textContent === 'three', { timeout: 5_000 })
+  assert.equal(await page.$eval('#issues', (e) => e.textContent), '')
+})
+
 test('a render that paints anew puts the selection back by its places', { skip, timeout: 120_000 }, async (t) => {
   const { base, page } = await serve(t)
   await openManual(page, base)

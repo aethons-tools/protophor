@@ -738,12 +738,7 @@ frameReady.then(() => {
   article.spellcheck = false
   for (const ev of ['beforeinput', 'paste', 'drop', 'cut', 'dragstart']) article.addEventListener(ev, (e) => e.preventDefault())
   doc.addEventListener('selectionchange', () => {
-    // A render held while text was selected comes once it's cleared.
-    if (state.held && !selecting()) {
-      const { diagrams } = state.held
-      state.held = null
-      render({ diagrams })
-    }
+    release()
     clearTimeout(state.pointTimer)
     state.pointTimer = setTimeout(pointAtSelection, 150)
   })
@@ -751,6 +746,16 @@ frameReady.then(() => {
   doc.addEventListener('click', onPageClick)
   frame.contentWindow.addEventListener('scroll', () => { if (state.panel) placePanel(state.panel.at) })
 })
+
+// release renders a render held while text was selected once it's cleared,
+// or once focus moves to the panel, where each edit shows at once.
+function release () {
+  if (!state.held || selecting()) return
+  const { diagrams } = state.held
+  state.held = null
+  render({ diagrams })
+}
+$('panel').addEventListener('focusin', release)
 
 // onPageClick follows a link, or opens a change's panel; on a page the
 // request adds, a click opens the block's Markdown in the panel.

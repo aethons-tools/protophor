@@ -105,8 +105,13 @@ function treeLink (it) {
   return { text: it.label || it.path.split('/').pop().replace(/\.md$/, ''), name: it.path }
 }
 
+// paintTree builds the tree again only when its pages changed since it was
+// built, keeping where it is scrolled to; else it marks the open page.
 function paintTree () {
   const tree = $('tree')
+  const key = JSON.stringify([state.id, state.books])
+  if (tree.dataset.key === key) return paintCurrent()
+  tree.dataset.key = key
   if (!state.id) {
     tree.replaceChildren(el('p', { className: 'empty', textContent: 'Open or start a request.' }))
     return
@@ -124,11 +129,19 @@ function paintTree () {
       const a = it.removed
         ? el('a', { className: 'gone', title: `${name}: removed by this request` }, text, el('button', { type: 'button', className: 'restore', textContent: 'Restore', title: `Take ${name} off the pages the request removes`, onclick: () => restore(it.file) }))
         : el('a', { className: it.file === state.file ? 'on' : '', title: name + (flag.title ? ` (${flag.title})` : ''), onclick: () => { point(it.file); openPage(it.file) } }, text, mark)
+      a.dataset.file = it.file
       a.style.paddingLeft = `${14 + 8 * it.depth}px`
       out.push(a)
     }
   }
+  const top = tree.scrollTop
   tree.replaceChildren(...out)
+  tree.scrollTop = top
+}
+
+// paintCurrent marks the open page in the tree.
+function paintCurrent () {
+  for (const a of $('tree').querySelectorAll('a[data-file]')) a.classList.toggle('on', !a.classList.contains('gone') && a.dataset.file === state.file)
 }
 
 // loadTree reads the request and the books with it applied; when the
@@ -239,10 +252,10 @@ function watchPage (source) {
       state.live = null
       if (code === CLOSE_CLOSED) {
         toast(`${id} was closed`)
-        loadRequests(null).catch((err) => toast(err.message))
+        loadRequests(null, { push: false }).catch((err) => toast(err.message))
       } else {
         toast(`${file} was removed`)
-        loadTree().then(() => openPage(null)).catch((err) => toast(err.message))
+        loadTree().then(() => openPage(null, { push: false })).catch((err) => toast(err.message))
       }
     },
     onChanged: (generation) => {
@@ -279,16 +292,19 @@ function paintPeople () {
 
 // openPage shows file (its path under metafore/books/); hash names a place
 // on the page to scroll to (a link's fragment); first opens it at the
-// request's first change on it.
-async function openPage (file, { hash = null, first = false } = {}) {
+// request's first change on it. The URL then names it: push adds an entry
+// to the browser's history, so Back returns to the page before; else the
+// entry is replaced.
+async function openPage (file, { hash = null, first = false, push = true } = {}) {
   closePanel()
   state.file = file
   state.hash = hash
   state.first = first
   state.shown = null
   state.page = null
+  writeURL(push)
   $('path').textContent = file || 'No page open'
-  paintTree()
+  paintCurrent()
   paintSide()
   paintTools()
   if (!file) {
@@ -907,7 +923,7 @@ $('remove').onclick = async () => {
     await api('POST', reqPath('/remove'), { file })
     await loadTree()
     loadChanges()
-    await openPage(null)
+    await openPage(null, { push: false })
     toast(`Removed ${file}`)
   } catch (err) {
     toast(err.message)
@@ -1061,10 +1077,35 @@ setInterval(loadCheckpoint, 15000)
 
 // --- requests
 
-async function loadRequests (select) {
+// The URL names the open request and page (?request=<id>&page=<file>), so a
+// reload or a shared link opens them, and Back and Forward move between them.
+function readURL () {
+  const q = new URLSearchParams(location.search)
+  return { id: q.get('request'), file: q.get('page') }
+}
+function writeURL (push) {
+  const q = new URLSearchParams()
+  if (state.id) q.set('request', state.id)
+  if (state.file) q.set('page', state.file)
+  const search = q.toString() ? `?${q}` : ''
+  if (search === location.search) return
+  history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + search)
+}
+window.addEventListener('popstate', () => {
+  const { id, file } = readURL()
+  const go = id && id !== state.id ? loadRequests(id, { file, push: false }) : openPage(file, { push: false })
+  go.catch((err) => toast(err.message))
+})
+
+// loadRequests lists the open requests and opens select, else the one open,
+// else the first; and file in it, when it opens select.
+async function loadRequests (select, { file = null, push = true } = {}) {
   const { requests } = await api('GET', '/api/requests')
   if (select !== undefined) state.id = select
-  if (!requests.some((r) => r.id === state.id)) state.id = requests[0]?.id ?? null
+  if (!requests.some((r) => r.id === state.id)) {
+    state.id = requests[0]?.id ?? null
+    file = null
+  }
   $('request').replaceChildren(
     ...requests.map((r) => el('option', { value: r.id, textContent: `${r.id}: ${r.title}`, selected: r.id === state.id })),
     el('option', { value: NEW, textContent: '+ New request…' }),
@@ -1081,7 +1122,7 @@ async function loadRequests (select) {
   loadCheck()
   loadChanges()
   await loadTree()
-  await openPage(null)
+  await openPage(file, { push })
 }
 
 async function opened (r) {
@@ -1118,7 +1159,7 @@ $('close').onclick = async () => {
     if (err.status !== 409 || !confirm(`${err.message}. Close anyway and lose them?`)) return toast(err.message)
     await api('POST', `/api/requests/${encodeURIComponent(id)}/close`, { force: true })
   }
-  await loadRequests(null)
+  await loadRequests(null, { push: false })
   toast(`Closed ${id}`)
 }
 
@@ -1128,5 +1169,8 @@ api('GET', '/api/me')
     $('me').textContent = me.name
     $('me').style.background = colorOf(me.name)
   })
-  .then(() => loadRequests())
+  .then(() => {
+    const { id, file } = readURL()
+    return loadRequests(id ?? undefined, { file, push: false })
+  })
   .catch((err) => toast(err.message))

@@ -20,17 +20,18 @@
 //
 // build and site fill in what cli.js needs and isn't given: --out, under
 // the repository's .protophor/; the books, every folder under
-// metafore/books/ that holds a book.yml; and the versions. build builds the
-// working tree as the version its branch is (main Next, release Released,
-// another branch its own name). site builds the branches protophor.yml
-// names, release as Released and main as Next, and, when main has requests,
-// main with all of them applied as Goal, as cove's `just manual-site` does;
-// the customer site is release as Released. A --tree or --branch replaces
-// them. cli.js and requests/cli.js run as a child, as `node <file>` would
-// (sea/main.js runs a .js file so).
+// metafore/books/ that holds a book.yml, in what it builds; and the
+// versions. build builds the working tree as the version its branch is
+// (main Next, release Released, another branch its own name). site
+// builds the branches protophor.yml names, release as Released and main as
+// Next, and, when main has requests, main with all of them applied as
+// Goal, as cove's `just manual-site` does; the customer site is release as
+// Released. A --tree or --branch replaces them. cli.js and
+// requests/cli.js run as a child, as `node <file>` would (sea/main.js runs
+// a .js file so).
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { constants, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -67,6 +68,22 @@ function booksIn (root) {
 const booksAt = (root, ref) => (git(root, 'ls-tree', '--name-only', `${ref}:${BOOKS}`) ?? '').split('\n').filter(Boolean)
   .filter((name) => git(root, 'cat-file', '-e', `${ref}:${BOOKS}/${name}/book.yml`) !== null).map((name) => `${BOOKS}/${name}`)
 
+// booksBuilt is the books in what cli.js builds with values, as it picks
+// them: the working tree at --root for --tree, and for each --branch, the
+// working tree when it is the branch checked out and there is no --tree,
+// else the branch's commit.
+function booksBuilt (values) {
+  const root = values.root
+  const current = git(root, 'branch', '--show-current')
+  const books = values.tree ? booksIn(root) : []
+  for (const b of values.branch ?? []) {
+    const name = b.slice(0, b.indexOf('='))
+    if (name === current && !values.tree) books.push(...booksIn(root))
+    else books.push(...booksAt(root, refOf(root, name) ?? name))
+  }
+  return [...new Set(books)].sort()
+}
+
 // refOf is the commit branch name is: the local branch, else origin's.
 const refOf = (root, name) => [`refs/heads/${name}`, `refs/remotes/origin/${name}`].find((r) => git(root, 'rev-parse', '--verify', '--quiet', `${r}^{commit}`) !== null)
 
@@ -86,7 +103,7 @@ function node (file, args, { cleanup = () => {} } = {}) {
   const r = spawnSync(process.execPath, [file, ...args], { stdio: 'inherit' })
   cleanup()
   if (r.error) fail(`${file}: ${r.error.message}`)
-  process.exit(r.status ?? 1)
+  process.exit(r.status ?? 128 + constants.signals[r.signal])
 }
 
 // toArgs is cli.js's command line for parseArgs' values and positionals.
@@ -119,7 +136,8 @@ The options of build and site are the book build's: ${(await import(pathToFileUR
       return bookBuild(cmd, args, { usage, bookbuild })
     case 'request': {
       const rooted = args.some((a) => a === '--root' || a.startsWith('--root='))
-      return node(join(bookbuild, 'requests', 'cli.js'), rooted ? args : [...args, '--root', rootOf()])
+      // In front, so an argument after a -- is still one.
+      return node(join(bookbuild, 'requests', 'cli.js'), rooted ? args : ['--root', rootOf(), ...args])
     }
     case 'board': {
       let specboard
@@ -173,8 +191,6 @@ async function bookBuild (cmd, argv, { usage, bookbuild }) {
     if (!given) values.tree = versionOf(git(root, 'branch', '--show-current'), cfg)
     if (!positionals.length && !values.customer) positionals.push(...booksIn(root).sort())
   } else {
-    const refs = [cfg.release, ...(values.customer ? [] : [cfg.main])].map((b) => refOf(root, b)).filter(Boolean)
-    if (!positionals.length && !values.customer) positionals.push(...new Set([...booksIn(root), ...refs.flatMap((r) => booksAt(root, r))].sort()))
     if (!given) {
       values.branch = [`${cfg.release}=released`, ...(values.customer ? [] : [`${cfg.main}=next`])]
       // Goal: main's committed books, checked out in a temporary worktree,
@@ -183,14 +199,21 @@ async function bookBuild (cmd, argv, { usage, bookbuild }) {
       const main = refOf(root, cfg.main)
       if (!values.customer && main && git(root, 'ls-tree', '--name-only', `${main}:${REQUESTS}`)) {
         const worktree = mkdtempSync(join(tmpdir(), 'protophor-goal-'))
-        if (git(root, 'worktree', 'add', '--quiet', '--detach', worktree, main) === null) fail(`can't check out ${cfg.main} for Goal`)
+        if (git(root, 'worktree', 'add', '--quiet', '--detach', worktree, main) === null) {
+          rmSync(worktree, { recursive: true, force: true })
+          fail(`can't check out ${cfg.main} for Goal`)
+        }
         cleanup = () => { if (git(root, 'worktree', 'remove', '--force', worktree) === null) rmSync(worktree, { recursive: true, force: true }) }
         values.root = worktree
         values.tree = 'goal'
         values.requests ??= 'all'
       }
     }
+    if (!positionals.length && !values.customer) positionals.push(...booksBuilt(values))
   }
-  if (!positionals.length && !values.customer) fail(`no book in ${root}: a folder under ${BOOKS}/ that holds a book.yml`)
+  if (!positionals.length && !values.customer) {
+    cleanup?.()
+    fail(`no book in ${root}: a folder under ${BOOKS}/ that holds a book.yml`)
+  }
   return node(join(bookbuild, 'cli.js'), toArgs(values, positionals), { cleanup })
 }

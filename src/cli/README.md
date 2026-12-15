@@ -35,7 +35,7 @@ builds the command as the plugin holds it into `dist/`:
 which loads its packages and the book build from `lib/`.
 It builds the executable for the machine it runs on, and ends with `bin/protophor --version`.
 A release gzips the executable, as `lib/protophor-<os>-<arch>.gz`, since GitHub takes no file over 100 MB;
-`bin/protophor` unpacks it on its first run into `~/.cache/protophor/`, beside links to the rest of `lib/`.
+`bin/protophor` unpacks it on its first run into `$XDG_CACHE_HOME/protophor/` (`~/.cache/protophor/` without it), beside links to the rest of `lib/`.
 `test/dist.test.js` tests what it built; without `dist/` it skips.
 
 ## Modules

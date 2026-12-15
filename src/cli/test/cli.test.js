@@ -2,7 +2,9 @@
 // its tool on a fixture repository (the spec board's, test/fixture.js in
 // src/specboard/). test/dist.test.js runs them from the executable.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -82,6 +84,33 @@ test('site writes the team site from release and main, with Goal, and the custom
   assert.deepEqual(versions(join(root, 'tree')), [['jam', ['next']]])
 })
 
+test('site on a branch builds the books of release and main, not a new one in its working tree', { skip, timeout: 180_000 }, (t) => {
+  const { root, seed } = fixture(t, { files: HELP })
+  git(seed, 'push', '--quiet', 'origin', 'main:release')
+  git(root, 'fetch', '--quiet', 'origin')
+  git(root, 'checkout', '--quiet', '-b', 'topic/new')
+  mkdirSync(join(root, 'metafore/books/new'))
+  writeFileSync(join(root, 'metafore/books/new/book.yml'), readFileSync(join(root, 'metafore/books/help/book.yml')))
+  const r = protophor(['site', '--strict'], { cwd: root })
+  assert.equal(r.code, 0, r.err + r.out)
+  assert.match(r.out, /wrote the team site of metafore\/books\/help \(released, next, goal\)/)
+  // With --tree, the working tree is built, and its new book with it.
+  const tree = protophor(['site', '--tree', 'topic', '--out', join(root, 'tree')], { cwd: root })
+  assert.match(tree.out, /of metafore\/books\/help, metafore\/books\/new \(topic\)/, tree.err + tree.out)
+})
+
+test('site leaves no Goal folder behind when it can\'t check main out', { skip }, (t) => {
+  const { root } = fixture(t, { files: HELP })
+  const tmp = mkdtempSync(join(tmpdir(), 'protophor-test-'))
+  t.after(() => rmSync(tmp, { recursive: true, force: true }))
+  // git worktree add can't make .git/worktrees/.
+  writeFileSync(join(root, '.git', 'worktrees'), '')
+  const r = protophor(['site'], { cwd: root, env: { TMPDIR: tmp } })
+  assert.equal(r.code, 2, r.err + r.out)
+  assert.match(r.err, /can't check out main for Goal/)
+  assert.deepEqual(readdirSync(tmp), [])
+})
+
 test('request runs the request commands in the repository', { skip }, (t) => {
   const { root } = fixture(t)
   const check = protophor(['request', 'check'], { cwd: join(root, 'metafore') })
@@ -93,6 +122,21 @@ test('request runs the request commands in the repository', { skip }, (t) => {
   const bad = protophor(['request', 'apply'], { cwd: root })
   assert.equal(bad.code, 2)
   assert.match(bad.err, /usage: cli\.js apply/)
+  // The repository goes in front: what follows a -- stays the command's.
+  const dashes = protophor(['request', 'check', '--'], { cwd: root })
+  assert.equal(dashes.code, 0, dashes.err + dashes.out)
+})
+
+test('a tool stopped by a signal exits 128 and the signal\'s number, as a shell says', (t) => {
+  // A book build whose request commands stop on SIGINT, as on Ctrl-C.
+  const bookbuild = mkdtempSync(join(tmpdir(), 'protophor-test-'))
+  t.after(() => rmSync(bookbuild, { recursive: true, force: true }))
+  writeFileSync(join(bookbuild, 'options.js'), "export const USAGE = ''\n")
+  mkdirSync(join(bookbuild, 'requests'))
+  writeFileSync(join(bookbuild, 'requests', 'cli.js'), "process.kill(process.pid, 'SIGINT')\n")
+  const cli = new URL('../cli.js', import.meta.url).href
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `(await import(${JSON.stringify(cli)})).run(['request', 'check'], { bookbuild: ${JSON.stringify(bookbuild)} })`])
+  assert.equal(r.status, 130, String(r.stderr))
 })
 
 test('board runs the spec board\'s commands in the repository', { skip }, (t) => {

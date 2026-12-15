@@ -69,7 +69,8 @@ a reload or a shared link opens them, and the first request when it names none t
 opening a page or another request adds a history entry, so **Back** and **Forward** move between them.
 It also keeps the page tree's view, `view=files` for **Files**, and `tree=folded` when the tree is folded:
 `?request=<id>&page=<file>&view=files&tree=folded`.
-Changing the view or folding the tree replaces the URL's history entry rather than adding one.
+Changing the view or folding the tree replaces the URL's history entry rather than adding one,
+and **Back** and **Forward** leave the view and the fold as they are.
 
 ![The whiteboard with a request open: the pages, the page rendered with the request applied, and a change's panel](images/specboard-request.png)
 
@@ -88,6 +89,7 @@ each page indented by its nav depth and labelled as the book's nav shows it:
 the nav entry's text, else the page's title, else its filename;
 with its path in the book as the tooltip.
 The tree stays where it is scrolled to: opening a page only marks it, and the tree is built again only when its pages change.
+Another request's tree opens at its top.
 A book that doesn't load shows why under its title, with no pages: a `book.yml` that doesn't parse, say.
 **Files** has the same pages by their file in the books, `metafore/books/<book>/…`, under their folder, both sorted by name.
 A page a request adds is in its place there, at the path the request puts it at when it's applied,
@@ -156,8 +158,9 @@ It paints a render only when it differs from what the page shows,
 and then puts back the person's selection or caret by its places,
 each moved past an edit to its text since:
 an end inside the edited text moves to the edit's start, and a caret past the end of shortened text goes to its end.
-While the person has text selected on the page, a render waits until they clear it,
-and the line under the page says the page changed.
+While the person has text selected on the page, a render that would paint the page differently waits until they clear it,
+and the line under the page says the page changed;
+one that paints it the same, after an edit to another page, say, leaves it as it is and says nothing.
 That holds for every render but those after the person's own **+**, **Enter**, **Delete**, **Drop** or **Save**,
 and not while they type in the panel: then each edit, theirs or anyone's, shows at once.
 A link that names no page or section shows red, and the line under the page counts them.

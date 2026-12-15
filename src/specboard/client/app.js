@@ -404,6 +404,9 @@ async function render ({ diagrams = false, elsewhere = false } = {}) {
     const out = await api('POST', reqPath('/render'), { file, diagrams })
     if (state.id !== id || state.file !== file) return
     if (elsewhere && selecting() && paints(out) !== state.painted) {
+      // Held: the polls and the server's news of this generation needn't
+      // render it again; clearing the selection does.
+      state.rendered = out.generation
       state.held = { diagrams: diagrams || !!state.held?.diagrams }
       $('issues').textContent = [state.issues, 'The page changed: clear the selection to see it.'].filter(Boolean).join(' ')
       return

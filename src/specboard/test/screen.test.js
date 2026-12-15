@@ -333,6 +333,15 @@ test('an edit made elsewhere waits while text on the page is selected, and shows
   assert.ok(await tagged(page), 'the page was painted again')
   assert.equal(await page.$eval('#issues', (e) => e.textContent), 'The page changed: clear the selection to see it.')
   assert.deepEqual(await page.$eval('#issues', (e) => [e.getAttribute('role'), e.getAttribute('aria-live')]), ['status', 'polite'])
+  // Held, the page isn't rendered again on each poll.
+  let renders = 0
+  const count = (r) => { if (r.url().endsWith('/api/requests/COV-1/render')) renders++ }
+  page.on('response', count)
+  await page.waitForResponse((r) => r.url().endsWith('/api/requests/COV-1/tree'), { timeout: 15_000 })
+  await page.waitForResponse((r) => r.url().endsWith('/api/requests/COV-1/tree'), { timeout: 15_000 })
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  page.off('response', count)
+  assert.equal(renders, 0)
   assert.deepEqual(await selected(page), { text: 'Manual', at: 'Manual', offset: 0, collapsed: false })
 
   await select(page, '#doc h1', 3)

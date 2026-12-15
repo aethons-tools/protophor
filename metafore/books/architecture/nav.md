@@ -5,6 +5,7 @@
   * [](metafore-requests.md)
   * [](metafore-map.md)
   * [](manual-specboard.md)
+    * [](manual-specboard-render.md)
     * [](manual-specboard-coediting.md)
     * [](manual-specboard-marks.md)
     * [](manual-specboard-check.md)

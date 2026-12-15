@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import * as requests from '../src/requests.js'
 import { createApp } from '../src/server.js'
 import { fixture } from './fixture.js'
 
@@ -31,7 +33,7 @@ async function serve (t) {
   const page = await browser.newPage()
   // Short, so the tree scrolls.
   await page.setViewport({ width: 1200, height: 240 })
-  return { base, call, page }
+  return { root, base, call, page }
 }
 
 const path = (page) => page.$eval('#path', (e) => e.textContent)
@@ -98,4 +100,95 @@ test('the tree stays put: a click marks the page in it, and a poll with no chang
   assert.equal(await tagged(), false)
   assert.equal(await tree.evaluate((e) => e.scrollTop), 40)
   assert.deepEqual(await current(page), ['architecture/usage/serve.md'])
+})
+
+// The open page, in the frame: openManual opens COV-1's manual.md, whose
+// slot 1 renders `two`. select selects text, from offset from to offset to
+// of the element at css (a caret when they're one); selected is the
+// selection as {text, at: the text of the element it starts in, offset};
+// tag marks the page's elements, and tagged says whether they're those.
+async function openManual (page, base) {
+  await page.goto(`${base}/?request=COV-1&page=${encodeURIComponent('architecture/manual.md')}`)
+  await page.waitForFunction(() => document.getElementById('frame').contentDocument.querySelector('#doc ins.sb-mine')?.textContent === 'two')
+}
+const select = (page, css, from, to = from) => page.evaluate((css, from, to) => {
+  const doc = document.getElementById('frame').contentDocument
+  const text = doc.createTreeWalker(doc.querySelector(css), NodeFilter.SHOW_TEXT).nextNode()
+  doc.getSelection().setBaseAndExtent(text, from, text, to)
+}, css, from, to)
+const selected = (page) => page.evaluate(() => {
+  const sel = document.getElementById('frame').contentDocument.getSelection()
+  return { text: sel.toString(), at: sel.anchorNode?.parentElement?.textContent ?? null, offset: sel.anchorOffset, collapsed: sel.isCollapsed }
+})
+const tag = (page) => page.evaluate(() => { for (const e of document.getElementById('frame').contentDocument.querySelectorAll('#doc *')) e.tagged = true })
+const tagged = (page) => page.evaluate(() => [...document.getElementById('frame').contentDocument.querySelectorAll('#doc *')].every((e) => e.tagged === true))
+const slotText = (page) => page.evaluate(() => document.getElementById('frame').contentDocument.querySelector('#doc ins.sb-mine')?.textContent)
+// edit changes slot 1's text on disk, as the session would.
+function edit (root, text) {
+  const file = join(requests.worktree(root, 'COV-1'), 'metafore/requests/COV-1/request.yml')
+  writeFileSync(file, readFileSync(file, 'utf8').replace(/text: .*/, `text: ${text}`))
+}
+
+test('a render that paints the same leaves the page and its caret as they are', { skip, timeout: 120_000 }, async (t) => {
+  const { base, call, page } = await serve(t)
+  await openManual(page, base)
+  await select(page, '#doc h2', 2)
+  await tag(page)
+  // A new page moves the generation; manual.md renders the same.
+  const rendered = page.waitForResponse((r) => r.url().endsWith('/api/requests/COV-1/render'), { timeout: 15_000 })
+  await call('POST', '/api/requests/COV-1/pages', { book: 'architecture', area: '', path: 'manual-later.md', title: 'Later' })
+  await rendered
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  assert.ok(await tagged(page), 'the page was painted again')
+  assert.deepEqual(await selected(page), { text: '', at: 'Steps', offset: 2, collapsed: true })
+})
+
+test('a render that paints anew puts the selection back by its places', { skip, timeout: 120_000 }, async (t) => {
+  const { base, page } = await serve(t)
+  await openManual(page, base)
+  // The person opens the change and types in it, with text on the page selected.
+  await page.evaluate(() => document.getElementById('frame').contentDocument.querySelector('#doc ins.sb-mine').click())
+  await page.waitForSelector('#peditor .cm-content[contenteditable="true"]')
+  await select(page, '#doc h2', 1, 4)
+  await tag(page)
+  await page.focus('#peditor .cm-content')
+  await page.keyboard.press('End')
+  await page.keyboard.type('X')
+  await page.waitForFunction(() => document.getElementById('frame').contentDocument.querySelector('#doc ins.sb-mine')?.textContent === 'twoX', { timeout: 15_000 })
+  assert.equal(await tagged(page), false)
+  assert.deepEqual(await selected(page), { text: 'tep', at: 'Steps', offset: 1, collapsed: false })
+})
+
+test('a selection in a change\'s new text comes back on the same text after an edit before it', { skip, timeout: 120_000 }, async (t) => {
+  const { base, page } = await serve(t)
+  await openManual(page, base)
+  await page.evaluate(() => document.getElementById('frame').contentDocument.querySelector('#doc ins.sb-mine').click())
+  await page.waitForSelector('#peditor .cm-content[contenteditable="true"]')
+  await select(page, '#doc ins.sb-mine', 1, 3)
+  await page.focus('#peditor .cm-content')
+  await page.keyboard.press('Home')
+  await page.keyboard.type('QQ')
+  await page.waitForFunction(() => document.getElementById('frame').contentDocument.querySelector('#doc ins.sb-mine')?.textContent === 'QQtwo', { timeout: 15_000 })
+  assert.deepEqual(await selected(page), { text: 'wo', at: 'QQtwo', offset: 3, collapsed: false })
+})
+
+test('an edit made elsewhere waits while text on the page is selected, and shows once it\'s cleared', { skip, timeout: 120_000 }, async (t) => {
+  const { root, base, page } = await serve(t)
+  await openManual(page, base)
+  await select(page, '#doc h1', 0, 6)
+  await tag(page)
+  edit(root, 'three')
+  // The server tells of the change, and a poll sees it.
+  await page.waitForResponse((r) => r.url().endsWith('/api/requests/COV-1/tree'), { timeout: 15_000 })
+  await page.waitForResponse((r) => r.url().endsWith('/api/requests/COV-1/tree'), { timeout: 15_000 })
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  assert.equal(await slotText(page), 'two')
+  assert.ok(await tagged(page), 'the page was painted again')
+  assert.equal(await page.$eval('#issues', (e) => e.textContent), 'The page changed: clear the selection to see it.')
+  assert.deepEqual(await selected(page), { text: 'Manual', at: 'Manual', offset: 0, collapsed: false })
+
+  await select(page, '#doc h1', 3)
+  await page.waitForFunction(() => document.getElementById('frame').contentDocument.querySelector('#doc ins.sb-mine')?.textContent === 'three', { timeout: 15_000 })
+  assert.deepEqual(await selected(page), { text: '', at: 'Manual', offset: 3, collapsed: true })
+  assert.equal(await page.$eval('#issues', (e) => e.textContent), '')
 })

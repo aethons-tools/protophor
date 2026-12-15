@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { lineOf, pairMarks, parsePlace, slotOf, sourceOffset, textOffset } from '../client/places.js'
+import { lineOf, pairMarks, parsePlace, placeAt, shiftOffset, slotOf, sourceOffset, textOffset } from '../client/places.js'
 
 test('a data-place reads as its text and offsets; a slot\'s names its request and slot', () => {
   assert.deepEqual(parsePlace('p:10-16'), { src: 'p', from: 10, to: 16 })
@@ -42,4 +42,23 @@ test('the marks pair by their slot: a change, an insert, a delete', () => {
 test('an offset\'s line counts from 1', () => {
   assert.equal(lineOf('a\nb\nc', 0), 1)
   assert.equal(lineOf('a\nb\nc', 4), 3)
+})
+
+test('a place goes back into the narrowest of its text that holds it', () => {
+  const places = [{ src: 'p', from: 0, to: 20 }, null, { src: 'p', from: 5, to: 9 }, { src: 's:COV-1/1', from: 0, to: 9 }]
+  assert.equal(placeAt(places, 'p', 6), 2)
+  assert.equal(placeAt(places, 'p', 12), 0)
+  assert.equal(placeAt(places, 's:COV-1/1', 3), 3)
+  // Past the end of its text, which got shorter: the nearest.
+  assert.equal(placeAt(places, 's:COV-1/1', 12), 3)
+  assert.equal(placeAt(places, 's:COV-2/1', 3), -1)
+})
+
+test('an offset moves past an edit to its text', () => {
+  assert.equal(shiftOffset('two', 'QQtwo', 1), 3)
+  assert.equal(shiftOffset('one two', 'one two three', 2), 2)
+  assert.equal(shiftOffset('one two', 'one 2', 7), 5)
+  // Within the text the edit replaced: the edit's start.
+  assert.equal(shiftOffset('one two', 'one 2', 5), 4)
+  assert.equal(shiftOffset('same', 'same', 3), 3)
 })

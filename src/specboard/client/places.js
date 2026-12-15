@@ -95,3 +95,34 @@ export function holds (text, start, end, { before, text: span, after }) {
   return start >= before.length && text.slice(start - before.length, start) === before &&
     text.slice(start, end) === span && text.slice(end, end + after.length) === after
 }
+
+// placeAt is the index, in places ([{src, from, to}], null for none), of the
+// narrowest place of src that holds offset off: where a point kept as a
+// place goes back on a page rendered again. When none holds it (its text
+// got shorter), the nearest place of src. -1 when src has none.
+export function placeAt (places, src, off) {
+  let best = -1
+  let near = -1
+  const gap = (p) => Math.max(p.from - off, off - p.to, 0)
+  places.forEach((p, i) => {
+    if (!p || p.src !== src) return
+    if (near < 0 || gap(p) < gap(places[near])) near = i
+    if (off < p.from || off > p.to) return
+    if (best < 0 || p.to - p.from < places[best].to - places[best].from) best = i
+  })
+  return best < 0 ? near : best
+}
+
+// shiftOffset moves offset off of text before to where it sits in text
+// after, the same text edited once: past the edit it moves by the length
+// the edit added; within it, to the edit's start.
+export function shiftOffset (before, after, off) {
+  if (before == null || after == null || before === after) return off
+  let head = 0
+  while (head < before.length && head < after.length && before[head] === after[head]) head++
+  let tail = 0
+  while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++
+  if (off <= head) return off
+  if (off >= before.length - tail) return off + after.length - before.length
+  return head
+}

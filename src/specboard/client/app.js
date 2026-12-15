@@ -12,7 +12,7 @@ import { yCollab } from 'y-codemirror.next'
 import { WebsocketProvider } from 'y-websocket'
 import * as Y from 'yjs'
 import { markdown } from './markdown.js'
-import { around, lineOf, pairMarks, parsePlace, slotOf, sourceOffset, textOffset } from './places.js'
+import { around, lineOf, pairMarks, parsePlace, placeAt, shiftOffset, slotOf, sourceOffset, textOffset } from './places.js'
 
 const $ = (id) => document.getElementById(id)
 function el (tag, props = {}, ...kids) {
@@ -155,7 +155,7 @@ async function loadTree () {
   paintRequest(out)
   paintTree()
   paintSide()
-  if (out && state.file && state.rendered !== null && out.generation !== state.rendered) render()
+  if (out && state.file && state.rendered !== null && out.generation !== state.rendered) render({ elsewhere: true })
   state.generation = out?.generation ?? null
 }
 setInterval(loadTree, 5000)
@@ -260,7 +260,7 @@ function watchPage (source) {
     },
     onChanged: (generation) => {
       if (state.live !== s) return
-      if (generation !== state.rendered) render()
+      if (generation !== state.rendered) render({ elsewhere: true })
       loadTree()
       loadChanges()
     },
@@ -302,6 +302,7 @@ async function openPage (file, { hash = null, first = false, push = true } = {})
   state.first = first
   state.shown = null
   state.page = null
+  state.held = null
   writeURL(push)
   $('path').textContent = file || 'No page open'
   paintCurrent()
@@ -316,19 +317,32 @@ async function openPage (file, { hash = null, first = false, push = true } = {})
 
 // render renders the open page; a page with a Mermaid fence renders again
 // with its diagrams once the draft shows, or once typing pauses for 2 s.
-async function render ({ diagrams = false } = {}) {
+// A render for an edit made elsewhere (a poll, the server telling of a
+// change, the diagrams) waits while the person has text selected on the
+// page, and comes once they clear it (held); the line under the page says
+// so.
+async function render ({ diagrams = false, elsewhere = false } = {}) {
   const { id, file } = state
   if (!id || !file) return
+  const hold = () => {
+    if (!elsewhere || !selecting()) return false
+    state.held = { diagrams: diagrams || !!state.held?.diagrams }
+    $('issues').textContent = [state.issues, 'The page changed: clear the selection to see it.'].filter(Boolean).join(' ')
+    return true
+  }
+  if (hold()) return
+  state.held = null
   try {
     const out = await api('POST', reqPath('/render'), { file, diagrams })
-    if (state.id !== id || state.file !== file) return
+    if (state.id !== id || state.file !== file || hold()) return
+    const kept = keepSelection()
     state.rendered = out.generation
     state.page = out
     watchPage(out.source)
-    await paintPage(out)
+    await paintPage(out, kept)
     paintTools()
     clearTimeout(state.diagramTimer)
-    if (out.mermaid && !diagrams) state.diagramTimer = setTimeout(() => render({ diagrams: true }), 2000)
+    if (out.mermaid && !diagrams) state.diagramTimer = setTimeout(() => render({ diagrams: true, elsewhere: true }), 2000)
   } catch (err) {
     if (state.id === id && state.file === file) $('issues').textContent = `The page did not render: ${err.message}`
   }
@@ -336,32 +350,44 @@ async function render ({ diagrams = false } = {}) {
 
 // paintPage puts a render into the frame: its base is the page's URL, so its
 // links and images resolve. Why the request renders as-is shows before the
-// title.
-async function paintPage (out) {
+// title. A render of the page shown that paints the same leaves the page as
+// it is; one that differs puts back the selection kept (keepSelection).
+async function paintPage (out, kept = null) {
   await frameReady
   const doc = fdoc()
   const article = doc.getElementById('doc')
   if (!out) {
+    state.painted = null
+    state.issues = ''
     article.replaceChildren()
     doc.getElementById('gutter').replaceChildren()
     doc.getElementById('peers').replaceChildren()
     $('issues').textContent = ''
     return
   }
-  const scroll = state.shown === state.file ? frame.contentWindow.scrollY : 0
+  const again = state.shown === state.file
+  const scroll = again ? frame.contentWindow.scrollY : 0
   state.shown = state.file
-  doc.getElementById('base').href = `/site/${encodeURIComponent(state.id)}${out.url}`
-  article.innerHTML = out.html
-  for (const code of article.querySelectorAll('pre > code.language-diagram')) code.parentElement.classList.add('specboard-diagram')
-  if (out.left) article.prepend(Object.assign(doc.createElement('p'), { className: 'specboard-left', textContent: out.left }))
-  article.classList.toggle('specboard-new', out.added === state.id)
-  markChanges(out)
+  const painted = JSON.stringify([state.id, out.url, out.html, out.left, out.added === state.id, out.anchors])
+  const same = again && painted === state.painted
+  state.painted = painted
+  if (!same) {
+    doc.getElementById('base').href = `/site/${encodeURIComponent(state.id)}${out.url}`
+    article.innerHTML = out.html
+    for (const code of article.querySelectorAll('pre > code.language-diagram')) code.parentElement.classList.add('specboard-diagram')
+    if (out.left) article.prepend(Object.assign(doc.createElement('p'), { className: 'specboard-left', textContent: out.left }))
+    article.classList.toggle('specboard-new', out.added === state.id)
+    markChanges(out)
+    if (again) restoreSelection(kept)
+  }
   paintGutter()
   paintPeers()
   const issues = []
   if (out.unresolved) issues.push(`${out.unresolved} link${out.unresolved > 1 ? 's name' : ' names'} no page or section (in red).`)
   if (out.diagrams !== 'draft' && out.diagrams !== 'rendered') issues.push(`The diagrams did not render: ${out.diagrams}`)
-  $('issues').textContent = issues.join(' ')
+  state.issues = issues.join(' ')
+  $('issues').textContent = state.issues
+  if (same) return
   const target = state.hash && doc.getElementById(state.hash)
   const change = state.first && article.querySelector('.sb-mine')
   state.first = false
@@ -536,6 +562,56 @@ function selection () {
   return a && b ? { range, a, b } : null
 }
 
+// selecting says whether the person has text selected on the page. Typing
+// in the panel, the edit is theirs: the page renders it as they type.
+function selecting () {
+  const sel = frame.contentWindow?.getSelection()
+  if (!sel?.rangeCount || sel.isCollapsed || $('panel').contains(document.activeElement)) return false
+  return !!fdoc()?.getElementById('doc')?.contains(sel.getRangeAt(0).commonAncestorContainer)
+}
+
+// keepSelection is the selection or caret on the page as places, {anchor,
+// focus}, with the sources they are offsets in, to put back once the page
+// renders again; or null.
+function keepSelection () {
+  const sel = frame.contentWindow?.getSelection()
+  const article = fdoc()?.getElementById('doc')
+  if (!sel?.rangeCount || !state.page || !article?.contains(sel.anchorNode) || !article.contains(sel.focusNode)) return null
+  const anchor = pointOf(sel.anchorNode, sel.anchorOffset)
+  const focus = sel.isCollapsed ? anchor : pointOf(sel.focusNode, sel.focusOffset)
+  return anchor && focus ? { anchor, focus, sources: state.page.sources } : null
+}
+
+// restoreSelection puts a selection kept as places back on the page, each
+// offset moved past an edit to its text since.
+function restoreSelection (kept) {
+  if (!kept) return
+  const moved = ({ src, off }) => ({ src, off: shiftOffset(kept.sources[src], state.page.sources[src], off) })
+  const a = domPoint(moved(kept.anchor))
+  const b = domPoint(moved(kept.focus))
+  if (a && b) frame.contentWindow.getSelection().setBaseAndExtent(a.node, a.offset, b.node, b.offset)
+}
+
+// domPoint is pointOf turned round: the text node and offset of a place
+// {src, off} on the page, in text that shows (a change's <del> is hidden,
+// its <ins> shows); or null.
+function domPoint ({ src, off }) {
+  const els = [...fdoc().getElementById('doc').querySelectorAll('[data-place]')].filter((e) => !e.closest('.sb-hidden'))
+  const i = placeAt(els.map((e) => parsePlace(e.dataset.place)), src, off)
+  if (i < 0) return null
+  const e = els[i]
+  const p = parsePlace(e.dataset.place)
+  let k = textOffset(e.textContent, off, state.page.sources[src], p.from, p.to)
+  const walker = fdoc().createTreeWalker(e, NodeFilter.SHOW_TEXT)
+  let last = null
+  while (walker.nextNode()) {
+    last = walker.currentNode
+    if (k <= last.data.length) return { node: last, offset: k }
+    k -= last.data.length
+  }
+  return last ? { node: last, offset: last.data.length } : { node: e, offset: 0 }
+}
+
 // lines is the first and last line of the page's source a place covers: a
 // place in a slot's text is its anchor's.
 function lines (src, start, end) {
@@ -567,6 +643,12 @@ frameReady.then(() => {
   article.spellcheck = false
   for (const ev of ['beforeinput', 'paste', 'drop', 'cut', 'dragstart']) article.addEventListener(ev, (e) => e.preventDefault())
   doc.addEventListener('selectionchange', () => {
+    // A render held while text was selected comes once it's cleared.
+    if (state.held && !selecting()) {
+      const { diagrams } = state.held
+      state.held = null
+      render({ diagrams })
+    }
     clearTimeout(state.pointTimer)
     state.pointTimer = setTimeout(pointAtSelection, 150)
   })

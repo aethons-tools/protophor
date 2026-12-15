@@ -71,17 +71,24 @@ const booksAt = (root, ref) => (git(root, 'ls-tree', '--name-only', `${ref}:${BO
 // booksBuilt is the books in what cli.js builds with values, as it picks
 // them: the working tree at --root for --tree, and for each --branch, the
 // working tree when it is the branch checked out and there is no --tree,
-// else the branch's commit.
+// else the branch's commit; and missing, each --branch name that names no
+// commit, which cli.js only warns of. It fails on a --branch cli.js fails on.
 function booksBuilt (values) {
   const root = values.root
   const current = git(root, 'branch', '--show-current')
   const books = values.tree ? booksIn(root) : []
+  const missing = []
   for (const b of values.branch ?? []) {
-    const name = b.slice(0, b.indexOf('='))
+    const [name, version] = b.split('=')
+    if (!name || !version) fail(`--branch ${b}: not <branch>=<version>`)
     if (name === current && !values.tree) books.push(...booksIn(root))
-    else books.push(...booksAt(root, refOf(root, name) ?? name))
+    else {
+      const ref = refOf(root, name) ?? (git(root, 'rev-parse', '--verify', '--quiet', `${name}^{commit}`) !== null ? name : undefined)
+      if (ref) books.push(...booksAt(root, ref))
+      else missing.push(name)
+    }
   }
-  return [...new Set(books)].sort()
+  return { books: [...new Set(books)].sort(), missing }
 }
 
 // refOf is the commit branch name is: the local branch, else origin's.
@@ -135,7 +142,9 @@ The options of build and site are the book build's: ${(await import(pathToFileUR
     case 'site':
       return bookBuild(cmd, args, { usage, bookbuild })
     case 'request': {
-      const rooted = args.some((a) => a === '--root' || a.startsWith('--root='))
+      // Only before a --: after it, --root is an argument.
+      const dashes = args.indexOf('--')
+      const rooted = args.slice(0, dashes < 0 ? args.length : dashes).some((a) => a === '--root' || a.startsWith('--root='))
       // In front, so an argument after a -- is still one.
       return node(join(bookbuild, 'requests', 'cli.js'), rooted ? args : ['--root', rootOf(), ...args])
     }
@@ -187,6 +196,7 @@ async function bookBuild (cmd, argv, { usage, bookbuild }) {
   }
   const given = values.tree || values.branch
   let cleanup
+  let missing = []
   if (cmd === 'build') {
     if (!given) values.tree = versionOf(git(root, 'branch', '--show-current'), cfg)
     if (!positionals.length && !values.customer) positionals.push(...booksIn(root).sort())
@@ -209,10 +219,15 @@ async function bookBuild (cmd, argv, { usage, bookbuild }) {
         values.requests ??= 'all'
       }
     }
-    if (!positionals.length && !values.customer) positionals.push(...booksBuilt(values))
+    if (!positionals.length && !values.customer) {
+      let books
+      ({ books, missing } = booksBuilt(values))
+      positionals.push(...books)
+    }
   }
   if (!positionals.length && !values.customer) {
     cleanup?.()
+    if (missing.length) fail(`${missing.map((name) => `no branch ${name}, nor origin/${name}`).join('; ')}: no book to build`)
     fail(`no book in ${root}: a folder under ${BOOKS}/ that holds a book.yml`)
   }
   return node(join(bookbuild, 'cli.js'), toArgs(values, positionals), { cleanup })

@@ -304,11 +304,20 @@ const AUTOLINK = /<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>\x00-\x1f]*>/y
 // character reference as it is.
 function rawSpans (text) {
   const spans = []
+  // open counts the [ no ] has closed yet; closed is the offset of the last
+  // ] that closed one.
+  let open = 0
+  let closed = -1
   for (let i = 0; i < text.length; i++) {
     AUTOLINK.lastIndex = i
     if (text[i] === '\\') i++
-    // A link's destination in <>, after ](, is no autolink.
-    else if (text[i] === '<' && !text.slice(0, i).endsWith('](') && AUTOLINK.test(text)) {
+    else if (text[i] === '[') open++
+    else if (text[i] === ']' && open) {
+      open--
+      closed = i
+    // A link's destination in <>, after a ] that closes a [, then ( and
+    // maybe whitespace, is no autolink.
+    } else if (text[i] === '<' && /\]\([ \t]*\n?[ \t]*$/.exec(text.slice(0, i))?.index !== closed && AUTOLINK.test(text)) {
       spans.push([i, AUTOLINK.lastIndex])
       i = AUTOLINK.lastIndex - 1
     } else if (text[i] === '`') {

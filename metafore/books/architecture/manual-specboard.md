@@ -1,7 +1,7 @@
 ---
-summary: "The spec whiteboard (`src/specboard/`, `protophor board`): a server the editor session runs in its studio and exposes as a preview, where a person and the session write a request on `main` together: running it, the request picker and the `manual/request-<id>` branches and worktrees, the screen (its URL, the page tree's Pages and Files views and folding, the rendered page, the change panel, the side tabs), the page rendered with the request applied and repainted keeping the selection, and the `jam-point` messages it posts when the status page frames it; changes and slots, Check, co-editing and checkpoints have pages of their own."
-read_when: You are writing a request with someone on the spec whiteboard, running or exposing it, its request picker, page tree or rendered page misbehave, what a person points at on the board doesn't reach the session, or you are changing src/specboard/.
-owns: src/specboard/ and `protophor board`, the whiteboard's requests (`new`, `open`, Close, the `manual/request-<id>` branches and `.specboard/worktrees/`), its screen, the rendered page, and the `jam-point` message. Does NOT own anchors, slots, New page and Remove (manual-specboard-marks.md), Check (manual-specboard-check.md), co-editing (manual-specboard-coediting.md), checkpoints and proposing (manual-specboard-checkpoints.md), the `protophor` plugin and `protophor.yml` (protophor-plugin.md), the request format (metafore-requests.md), the book build (book-build.md), the status page's Board view (usage/jam/status-page.md), or previews (usage/jam/previews.md).
+summary: "The spec whiteboard (`src/specboard/`, `protophor board`): a server the editor session runs in its studio and exposes as a preview, where a person and the session write a request on `main` together: running it, the request picker and the `manual/request-<id>` branches and worktrees, the screen (its URL, the page tree's Pages and Files views and folding, the rendered page, the change panel, the side tabs), and the `jam-point` messages it posts when the status page frames it; the rendered page, changes and slots, Check, co-editing and checkpoints have pages of their own."
+read_when: You are writing a request with someone on the spec whiteboard, running or exposing it, its request picker or page tree misbehave, what a person points at on the board doesn't reach the session, or you are changing src/specboard/.
+owns: src/specboard/ and `protophor board`, the whiteboard's requests (`new`, `open`, Close, the `manual/request-<id>` branches and `.specboard/worktrees/`), its screen, and the `jam-point` message. Does NOT own the rendered page (manual-specboard-render.md), anchors, slots, New page and Remove (manual-specboard-marks.md), Check (manual-specboard-check.md), co-editing (manual-specboard-coediting.md), checkpoints and proposing (manual-specboard-checkpoints.md), the `protophor` plugin and `protophor.yml` (protophor-plugin.md), the request format (metafore-requests.md), the book build (book-build.md), the status page's Board view (usage/jam/status-page.md), or previews (usage/jam/previews.md).
 prereqs: metafore-requests.md for what a request is; usage/jam/previews.md for exposing a port
 tier: leaf
 updated: 2026-12-15
@@ -98,7 +98,7 @@ though its file is under `metafore/requests/<id>/…` until then: its tooltip na
 A page the request adds is flagged `+`, a page the request changes `●`,
 and the pages it removes are listed, struck through, under **Removed** at the end of their book.
 **New page** and **Remove** change the request's pages ([Pages](manual-specboard-marks.md#pages)).
-* **Page**, in the middle: the open page rendered with the request applied ([The rendered page](#the-rendered-page)),
+* **Page**, in the middle: the open page rendered with the request applied ([](manual-specboard-render.md)),
 which is where the request is edited.
 The page shows the request's text, colored by kind:
 text a change puts in place of other text is orange, and hovering over it shows the text it replaces;
@@ -126,58 +126,6 @@ Dropping or pasting an image on the panel's editor saves it in the `images/` fol
 (a lower-case name, with `-2` added when the name is taken),
 and inserts a `![](images/<name>)` line after the line it landed on.
 
-## The rendered page
-
-At start, the server loads each open request's catalog of both books with the book build ([The catalog](book-build.md#the-catalog)):
-pages, nav, images, and attachments, from the request's worktree,
-with the request and the requests in its `after` applied, as `overlay(root, [<id>])` applies them ([Applying requests](book-build.md#applying-requests)),
-so links and images, the request's new ones included, resolve as the build with the request applied resolves them.
-The server updates the catalog when a page, slot, image or attachment is added, removed or renamed,
-by **New page**, **Remove**, a change, a dropped image, or on disk,
-so a link to a new page resolves at once.
-An update reads again only the books whose files or pages changed.
-It tells a file's change from its own links to the file by the file's size and modification time,
-so its links don't start another update.
-A click renders from the catalog as the last update read it, without waiting for one under way,
-and the page renders again when that update ends.
-The server keeps a request's renders until its catalog changes, so a page shown again comes at once.
-
-The server renders the open page with the request applied and marked,
-with the book build's `render`, the function and plugins the site uses ([Rendering a page](book-build.md#rendering-a-page)),
-with its `places` option, so each rendered block and text says where its text comes from:
-the page's own text, or a slot's ([Rendering a page](book-build.md#rendering-a-page)).
-That is how a click, the caret, or a selection on the page becomes a place in a page or a slot.
-The build with the request applied marks a change as the old text, in a `<del>`, and the new, in an `<ins>`, both with the slot's place.
-The screen pairs them by that place: it hides the `<del>`, shows the `<ins>` in orange,
-and shows the `<del>`'s text in the `<ins>`'s tooltip.
-An `<ins>` with no `<del>` of its slot is an insert, and a `<del>` with no `<ins>` a delete.
-Another open request's anchors on the page, of a request not in this one's `after`, render as the as-is text, with that request's id in the gutter.
-On each edit, anyone's, to a slot on the page, the server renders the page again.
-The screen shows it in the books' own style sheet, `src/bookbuild/ui/book.css`.
-It paints a render only when it differs from what the page shows,
-and then puts back the person's selection or caret by its places,
-each moved past an edit to its text since:
-an end inside the edited text moves to the edit's start, and a caret past the end of shortened text goes to its end.
-While the person has text selected on the page, a render that would paint the page differently waits until they clear it,
-and the line under the page says the page changed;
-one that paints it the same, after an edit to another page, say, leaves it as it is and says nothing.
-That holds for every render but those after the person's own **+**, **Enter**, **Delete**, **Drop** or **Save**,
-and not while they type in the panel: then each edit, theirs or anyone's, shows at once.
-A link that names no page or section shows red, and the line under the page counts them.
-A `mermaid` fence shows its source until typing pauses for 2 s;
-then the book build's `diagrams.js` renders it with headless Chrome and, run from source, the books' `mmdc` (`src/node_modules`; the plugin: [](protophor-plugin.md)),
-in a worker thread, caching in `src/build/diagrams/` as the books' build does.
-A link on the page to another page opens that page, and one to a place on the page scrolls there.
-A request that `overlay` leaves out, because it has format errors or is in conflict, renders its pages as-is,
-and the page says why before its title.
-
-`protophor board` installs `src/`'s packages when they are missing;
-without them, the page lacks its diagrams, and says so.
-When the book build doesn't load, pages don't render, and the server logs why once.
-After fixing it, restart the whiteboard: Node keeps a module that failed to load, so the server can't load it again.
-A page of a book whose `book.yml` doesn't parse doesn't render either: the page names `book.yml` and the error,
-and the server logs it once, and again only when it changes.
-
 ## In the status page
 
 The project's status page frames the board in its **Board** view, from the preview that the session exposes as `specboard`
@@ -200,6 +148,7 @@ only the Jam app and the preview's own pages may frame it ([Framing](https://aet
 
 ## Its other pages
 
+* [](manual-specboard-render.md): how the server loads a request's catalog and renders the open page with the request applied and marked, and how the screen repaints it keeping the selection.
 * [](manual-specboard-marks.md): how the server writes the request's anchors, hashes, and `request.yml`, so nobody types one.
 * [](manual-specboard-check.md): **Check**, what the gate runs on a request, with the request applied, and `vale` on its text.
 * [](manual-specboard-coediting.md): each open slot, and each page the request adds, as a Yjs document that everyone's edits merge into.

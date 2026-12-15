@@ -7,9 +7,11 @@ import { createApp } from '../src/server.js'
 import { fixture } from './fixture.js'
 
 // The screen in a browser: the kit's headless Chrome, or $JAM_BROWSER, run
-// by src/'s puppeteer (the book build's, for Mermaid).
-const browserPath = process.env.JAM_BROWSER || ['/opt/chrome-headless-shell/chrome-headless-shell'].find(existsSync)
-const skip = browserPath ? false : 'no headless Chrome: set JAM_BROWSER'
+// by src/'s puppeteer (the book build's, for Mermaid). With none, the tests
+// skip, but in CI they fail: there, a Chrome gone from its path is a fault.
+const KIT = '/opt/chrome-headless-shell/chrome-headless-shell'
+const browserPath = process.env.JAM_BROWSER || [KIT].find(existsSync)
+const skip = browserPath || process.env.CI ? false : 'no headless Chrome: set JAM_BROWSER'
 
 // serve opens COV-1 and starts COV-2, which adds a page, on a server with
 // the client bundled; it returns a page of a browser.
@@ -27,6 +29,7 @@ async function serve (t) {
   await call('POST', '/api/requests/COV-1/open', {})
   await call('POST', '/api/requests', { id: 'COV-2', title: 'Boards', changelog: 'A page on boards' })
   await call('POST', '/api/requests/COV-2/pages', { book: 'architecture', area: '', path: 'manual-boards.md', title: 'Boards' })
+  assert.ok(browserPath, `no headless Chrome at ${KIT}: set JAM_BROWSER`)
   const { default: puppeteer } = await import('puppeteer')
   const browser = await puppeteer.launch({ executablePath: browserPath, args: ['--no-sandbox'] })
   t.after(() => browser.close())
@@ -102,14 +105,28 @@ test('the tree stays put: a click marks the page in it, and a poll with no chang
   assert.deepEqual(await current(page), ['architecture/usage/serve.md'])
 })
 
+test('another request\'s tree opens at its top', { skip, timeout: 120_000 }, async (t) => {
+  const { base, page } = await serve(t)
+  await page.goto(`${base}/?request=COV-1`)
+  await page.waitForFunction(() => document.querySelector('#tree a[data-file]'))
+  const tree = await page.$('#tree')
+  await tree.evaluate((e) => { e.scrollTop = 40 })
+  await page.select('#request', 'COV-2')
+  await page.waitForFunction(() => document.querySelector('#tree a[data-file="architecture/manual-boards.md"]'))
+  assert.equal(await tree.evaluate((e) => e.scrollTop), 0)
+})
+
 test('the Files view: the pages by their file in the books, a page the request adds where it goes, kept in the URL', { skip, timeout: 120_000 }, async (t) => {
   const { base, page } = await serve(t)
   await page.goto(`${base}/?request=COV-2&page=${encodeURIComponent('architecture/manual-boards.md')}`)
   await page.waitForFunction(() => document.querySelector('#tree a.on'))
   assert.equal(await path(page), 'metafore/requests/COV-2/architecture/manual-boards.md')
+  const pressed = () => page.evaluate(() => ['vpages', 'vfiles'].map((id) => document.getElementById(id).getAttribute('aria-pressed')))
+  assert.deepEqual(await pressed(), ['true', 'false'])
   await page.click('#vfiles')
   await page.waitForFunction(() => document.querySelector('#tree h4.dir'))
   assert.equal(new URL(page.url()).searchParams.get('view'), 'files')
+  assert.deepEqual(await pressed(), ['false', 'true'])
   const groups = await page.$$eval('#tree h4.dir', (hs) => hs.map((h) => {
     const names = []
     for (let n = h.nextElementSibling; n && n.tagName === 'A'; n = n.nextElementSibling) names.push(n.firstChild.textContent)
@@ -128,14 +145,38 @@ test('the Files view: the pages by their file in the books, a page the request a
   assert.equal(new URL(page.url()).searchParams.get('view'), null)
 })
 
+test('Back and Forward leave the tree\'s view and fold as they are', { skip, timeout: 120_000 }, async (t) => {
+  const { base, page } = await serve(t)
+  await page.goto(`${base}/?request=COV-1&page=${encodeURIComponent('architecture/manual.md')}`)
+  await page.waitForFunction(() => document.querySelector('#tree a.on'))
+  await page.click('#tree a[data-file="architecture/INDEX.md"]')
+  await page.waitForFunction(() => document.querySelector('#path').textContent === 'metafore/books/architecture/INDEX.md')
+  await page.click('#vfiles')
+  await page.click('#fold')
+  await page.waitForFunction(() => new URLSearchParams(location.search).get('tree') === 'folded')
+  await page.goBack()
+  await page.waitForFunction(() => document.querySelector('#path').textContent === 'metafore/books/architecture/manual.md')
+  assert.ok(await page.$('#tree h4.dir'), 'Back took the Files view away')
+  assert.ok(await page.$eval('#cols', (e) => e.classList.contains('folded')), 'Back opened the tree')
+  const q = new URL(page.url()).searchParams
+  assert.deepEqual([q.get('page'), q.get('view'), q.get('tree')], ['architecture/manual.md', 'files', 'folded'])
+  await page.goForward()
+  await page.waitForFunction(() => document.querySelector('#path').textContent === 'metafore/books/architecture/INDEX.md')
+  assert.ok(await page.$('#tree h4.dir'))
+  assert.ok(await page.$eval('#cols', (e) => e.classList.contains('folded')))
+})
+
 test('folding the tree keeps the open page as it is, and stays in the URL', { skip, timeout: 120_000 }, async (t) => {
   const { base, page } = await serve(t)
   await openManual(page, base)
   await tag(page)
   const width = () => page.$eval('.treecol', (e) => e.getBoundingClientRect().width)
   const wide = await width()
+  const fold = () => page.$eval('#fold', (b) => [b.getAttribute('aria-expanded'), b.getAttribute('aria-label')])
+  assert.deepEqual(await fold(), ['true', 'Hide the pages'])
   await page.click('#fold')
   await page.waitForFunction(() => new URLSearchParams(location.search).get('tree') === 'folded')
+  assert.deepEqual(await fold(), ['false', 'Show the pages'])
   assert.ok(await width() < 50, `the folded tree is ${await width()} px wide`)
   assert.equal(await page.$eval('#tree', (e) => e.offsetParent), null)
   assert.ok(await tagged(page), 'folding painted the page again')
@@ -198,6 +239,23 @@ test('a page the request adds shows at once, all its text marked added, as an in
   assert.equal(await path(page), 'metafore/requests/COV-2/architecture/manual-cards.md')
 })
 
+test('on a page the request adds, a list item\'s own text before a list in it shows green too', { skip, timeout: 120_000 }, async (t) => {
+  const { root, base, page } = await serve(t)
+  const file = join(requests.worktree(root, 'COV-2'), 'metafore/requests/COV-2/architecture/manual-boards.md')
+  writeFileSync(file, readFileSync(file, 'utf8') + '\n- Outer\n  - Inner\n')
+  await page.goto(`${base}/?request=COV-2&page=${encodeURIComponent('architecture/manual-boards.md')}`)
+  await page.waitForFunction(() => document.getElementById('frame').contentDocument?.querySelector('#doc.specboard-new li li'), { timeout: 15_000 })
+  const styles = await page.evaluate(() => {
+    const doc = document.getElementById('frame').contentDocument
+    const look = (e) => { const s = doc.defaultView.getComputedStyle(e); return [s.backgroundColor, s.boxShadow] }
+    const outer = doc.querySelector('#doc li')
+    const own = [...outer.childNodes].find((n) => n.textContent.trim() === 'Outer')
+    return { own: own.nodeType === 1 ? look(own) : null, inner: look(doc.querySelector('#doc li li span')) }
+  })
+  assert.ok(styles.own, 'the list item\'s own text is in no element')
+  assert.deepEqual(styles.own, styles.inner)
+})
+
 // edit changes slot 1's text on disk, as the session would.
 function edit (root, text) {
   const file = join(requests.worktree(root, 'COV-1'), 'metafore/requests/COV-1/request.yml')
@@ -216,6 +274,20 @@ test('a render that paints the same leaves the page and its caret as they are', 
   await new Promise((resolve) => setTimeout(resolve, 300))
   assert.ok(await tagged(page), 'the page was painted again')
   assert.deepEqual(await selected(page), { text: '', at: 'Steps', offset: 2, collapsed: true })
+})
+
+test('with text selected, an edit to another page leaves the page and the selection as they are, with no notice', { skip, timeout: 120_000 }, async (t) => {
+  const { base, call, page } = await serve(t)
+  await openManual(page, base)
+  await select(page, '#doc h1', 0, 6)
+  await tag(page)
+  const rendered = page.waitForResponse((r) => r.url().endsWith('/api/requests/COV-1/render'), { timeout: 15_000 })
+  await call('POST', '/api/requests/COV-1/pages', { book: 'architecture', area: '', path: 'manual-later.md', title: 'Later' })
+  await rendered
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  assert.ok(await tagged(page), 'the page was painted again')
+  assert.equal(await page.$eval('#issues', (e) => e.textContent), '')
+  assert.deepEqual(await selected(page), { text: 'Manual', at: 'Manual', offset: 0, collapsed: false })
 })
 
 test('a render that paints anew puts the selection back by its places', { skip, timeout: 120_000 }, async (t) => {
@@ -260,6 +332,7 @@ test('an edit made elsewhere waits while text on the page is selected, and shows
   assert.equal(await slotText(page), 'two')
   assert.ok(await tagged(page), 'the page was painted again')
   assert.equal(await page.$eval('#issues', (e) => e.textContent), 'The page changed: clear the selection to see it.')
+  assert.deepEqual(await page.$eval('#issues', (e) => [e.getAttribute('role'), e.getAttribute('aria-live')]), ['status', 'polite'])
   assert.deepEqual(await selected(page), { text: 'Manual', at: 'Manual', offset: 0, collapsed: false })
 
   await select(page, '#doc h1', 3)

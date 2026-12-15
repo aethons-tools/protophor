@@ -40,3 +40,13 @@ test('the Files view groups the pages by their file\'s folder in the books, a pa
   assert.equal(groups[0].items[1].file, 'architecture/manual-boards.md')
   assert.equal(groups[0].items[1].source, 'metafore/requests/COV-2/architecture/manual-boards.md')
 })
+
+test('the Files view puts a folder\'s subfolders right after it, never another folder between', () => {
+  const page = (source) => ({ source, file: source.replace(/^metafore\/books\//, '') })
+  const groups = fileGroups([{ items: [
+    page('metafore/books/architecture-old/a.md'),
+    page('metafore/books/architecture/usage/serve.md'),
+    page('metafore/books/architecture/manual.md'),
+  ] }])
+  assert.deepEqual(groups.map((g) => g.dir), ['metafore/books/architecture-old', 'metafore/books/architecture', 'metafore/books/architecture/usage'])
+})

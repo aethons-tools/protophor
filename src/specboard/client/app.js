@@ -108,7 +108,10 @@ function treeLink (it) {
 // fileGroups is the Files view of the tree: the books' pages, the removed
 // ones too, by the folder of their file in the books, metafore/books/<file>
 // (src/books.js), so a page a request adds is where the request puts it;
-// the folders and the files in each sorted by name.
+// the folders and the files in each sorted by name, a folder by its name
+// and a slash, so its subfolders follow it with no other folder between
+// (architecture-old sorts before architecture, not between it and
+// architecture/usage).
 // It stands alone: test/tree.test.js runs it outside the browser.
 function fileGroups (books) {
   const byName = (a, b) => a < b ? -1 : a > b ? 1 : 0
@@ -123,18 +126,20 @@ function fileGroups (books) {
       dirs.get(dir).push({ ...it, name: target.slice(at + 1) })
     }
   }
-  return [...dirs.keys()].sort(byName).map((dir) => ({ dir, items: dirs.get(dir).sort((a, b) => byName(a.name, b.name)) }))
+  return [...dirs.keys()].sort((a, b) => byName(a + '/', b + '/')).map((dir) => ({ dir, items: dirs.get(dir).sort((a, b) => byName(a.name, b.name)) }))
 }
 
 // paintTree builds the tree again only when its pages or its view changed
-// since it was built, keeping where it is scrolled to; else it marks the
-// open page. The Pages view has the books in nav order, the Files view
+// since it was built, keeping where it is scrolled to for the same request
+// (another request's opens at its top); else it marks the open page. The Pages view has the books in nav order, the Files view
 // their pages by their file in the books, each titled with its file in the
 // repository.
 function paintTree () {
   const tree = $('tree')
-  $('vpages').classList.toggle('on', state.view !== 'files')
-  $('vfiles').classList.toggle('on', state.view === 'files')
+  for (const [b, on] of [[$('vpages'), state.view !== 'files'], [$('vfiles'), state.view === 'files']]) {
+    b.classList.toggle('on', on)
+    b.setAttribute('aria-pressed', String(on))
+  }
   const key = JSON.stringify([state.id, state.view, state.books])
   if (tree.dataset.key === key) return paintCurrent()
   tree.dataset.key = key
@@ -172,7 +177,8 @@ function paintTree () {
       }
     }
   }
-  const top = tree.scrollTop
+  const top = tree.dataset.id === state.id ? tree.scrollTop : 0
+  tree.dataset.id = state.id
   tree.replaceChildren(...out)
   tree.scrollTop = top
   paintCurrent()
@@ -189,7 +195,7 @@ function paintCurrent () {
 
 // view shows the tree's view, pages or files; fold folds the tree to a
 // strip, or opens it. Both stay in the URL (replacing its entry), and
-// leave the open page as it is.
+// leave the open page as it is; Back and Forward leave them as they are.
 function view (v) {
   state.view = v
   writeURL(false)
@@ -204,6 +210,8 @@ function paintFold () {
   $('cols').classList.toggle('folded', state.folded)
   $('fold').textContent = state.folded ? '»' : '«'
   $('fold').title = state.folded ? 'Show the pages' : 'Hide the pages'
+  $('fold').setAttribute('aria-label', $('fold').title)
+  $('fold').setAttribute('aria-expanded', String(!state.folded))
 }
 $('vpages').onclick = () => view('pages')
 $('vfiles').onclick = () => view('files')
@@ -382,23 +390,25 @@ async function openPage (file, { hash = null, first = false, push = true } = {})
 // render renders the open page; a page with a Mermaid fence renders again
 // with its diagrams once the draft shows, or once typing pauses for 2 s.
 // A render for an edit made elsewhere (a poll, the server telling of a
-// change, the diagrams) waits while the person has text selected on the
-// page, and comes once they clear it (held); the line under the page says
-// so.
+// change, the diagrams) that would paint the page differently waits while
+// the person has text selected on the page, and comes once they clear it
+// (held); the line under the page says so. One that paints the page the
+// same (another page changed) comes at once: it leaves the page as it is.
+// While text is selected, a page shown with its diagrams renders with them,
+// so it is compared as it shows.
 async function render ({ diagrams = false, elsewhere = false } = {}) {
   const { id, file } = state
   if (!id || !file) return
-  const hold = () => {
-    if (!elsewhere || !selecting()) return false
-    state.held = { diagrams: diagrams || !!state.held?.diagrams }
-    $('issues').textContent = [state.issues, 'The page changed: clear the selection to see it.'].filter(Boolean).join(' ')
-    return true
-  }
-  if (hold()) return
-  state.held = null
+  if (elsewhere && !diagrams && state.page?.diagrams === 'rendered' && selecting()) diagrams = true
   try {
     const out = await api('POST', reqPath('/render'), { file, diagrams })
-    if (state.id !== id || state.file !== file || hold()) return
+    if (state.id !== id || state.file !== file) return
+    if (elsewhere && selecting() && paints(out) !== state.painted) {
+      state.held = { diagrams: diagrams || !!state.held?.diagrams }
+      $('issues').textContent = [state.issues, 'The page changed: clear the selection to see it.'].filter(Boolean).join(' ')
+      return
+    }
+    state.held = null
     const kept = keepSelection()
     state.rendered = out.generation
     state.page = out
@@ -411,6 +421,10 @@ async function render ({ diagrams = false, elsewhere = false } = {}) {
     if (state.id === id && state.file === file) $('issues').textContent = `The page did not render: ${err.message}`
   }
 }
+
+// paints is what of a render paints the page: a render of the page shown
+// whose paints are the page's paints leaves it as it is.
+const paints = (out) => JSON.stringify([state.id, out.url, out.html, out.left, out.added === state.id, out.anchors])
 
 // paintPage puts a render into the frame: its base is the page's URL, so its
 // links and images resolve. Why the request renders as-is shows before the
@@ -432,7 +446,7 @@ async function paintPage (out, kept = null) {
   const again = state.shown === state.file
   const scroll = again ? frame.contentWindow.scrollY : 0
   state.shown = state.file
-  const painted = JSON.stringify([state.id, out.url, out.html, out.left, out.added === state.id, out.anchors])
+  const painted = paints(out)
   const same = again && painted === state.painted
   state.painted = painted
   if (!same) {
@@ -441,6 +455,7 @@ async function paintPage (out, kept = null) {
     for (const code of article.querySelectorAll('pre > code.language-diagram')) code.parentElement.classList.add('specboard-diagram')
     if (out.left) article.prepend(Object.assign(doc.createElement('p'), { className: 'specboard-left', textContent: out.left }))
     article.classList.toggle('specboard-new', out.added === state.id)
+    if (out.added === state.id) wrapBare(article)
     markChanges(out)
     if (again) restoreSelection(kept)
   }
@@ -458,6 +473,19 @@ async function paintPage (out, kept = null) {
   if (target) target.scrollIntoView()
   else if (change) change.scrollIntoView({ block: 'center' })
   else frame.contentWindow.scrollTo(0, scroll)
+}
+
+// wrapBare puts each text of a page the request adds that the build left
+// out of a <span data-place> (a list item's own text, before a list in it)
+// in a <span class="sb-bare">, so it shows green as the rest does.
+function wrapBare (article) {
+  const walker = fdoc().createTreeWalker(article, NodeFilter.SHOW_TEXT)
+  const bare = []
+  while (walker.nextNode()) {
+    const t = walker.currentNode
+    if (t.data.trim() && !t.parentElement.closest('span[data-place], pre')) bare.push(t)
+  }
+  for (const t of bare) t.replaceWith(fel('span', { className: 'sb-bare' }, t.cloneNode()))
 }
 
 // markChanges colors the request's text by kind: a change's new text
@@ -1248,8 +1276,10 @@ function writeURL (push) {
   if (search === location.search) return
   history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + search)
 }
+// Back and Forward move between requests and pages only: the tree's view
+// and fold stay as they are, and opening the page writes them into the
+// entry.
 window.addEventListener('popstate', () => {
-  readLayout()
   const { id, file } = readURL()
   const go = id && id !== state.id ? loadRequests(id, { file, push: false }) : openPage(file, { push: false })
   go.catch((err) => toast(err.message))

@@ -359,6 +359,17 @@ test('a request just opened from main has nothing to push', async (t) => {
   assert.equal(git(root, 'ls-remote', 'origin', 'refs/heads/manual/request-COV-1'), '')
 })
 
+test('stop waits for the work under way, so the repository can go', async (t) => {
+  const { cp, edit } = await setup(t)
+  edit('= Manual\n\nStopped.\n')
+  let done = 0
+  // A look (git add and write-tree) and an edit recorded, neither awaited.
+  cp.opened('COV-1').then(() => done++)
+  cp.edited('COV-1', 'ana').then(() => done++)
+  await cp.stop()
+  assert.equal(done, 2)
+})
+
 test('the server starts when origin is out of reach', async (t) => {
   const { root, tmp } = fixture(t)
   await requests.open(root, 'COV-1')

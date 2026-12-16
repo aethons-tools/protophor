@@ -38,14 +38,15 @@ export function dropAnchors (tree) {
   if (emptied.size) prune(tree, emptied)
 }
 
-// prune drops the paragraphs under node left with no text, and the list
-// items and lists under it that an anchor, or what prune drops, left empty.
+// prune drops the paragraphs under node that an anchor left with no text,
+// and the list items and lists under it that an anchor, or what prune
+// drops, left empty.
 function prune (node, emptied) {
   if (!node.children) return
   const had = node.children.length
   node.children.forEach((c) => prune(c, emptied))
-  node.children = node.children.filter((c) => c.type === 'paragraph'
+  node.children = node.children.filter((c) => !emptied.has(c) || (c.type === 'paragraph'
     ? !c.children.every((t) => t.type === 'text' && !t.value.trim())
-    : !['list', 'listItem'].includes(c.type) || c.children.length || !emptied.has(c))
+    : !['list', 'listItem'].includes(c.type) || c.children.length))
   if (node.children.length < had) emptied.add(node)
 }

@@ -198,6 +198,8 @@ plan ends there.
       ['[a](u "[") x](<http://y/]>) z', ':overlay[[a](u "[") x](]{req=R}<http://y/]>:overlay[) z]{req=R}'],
       ['a <span title="["> x](<http://y/]>) z', ':overlay[a <span title="["> x](]{req=R}<http://y/]>:overlay[) z]{req=R}'],
       ['[a [b](c) d](<http://z/]>) e', ':overlay[[a [b](c) d](]{req=R}<http://z/]>:overlay[) e]{req=R}'],
+      // An image may hold a link: its ![ stays open, so <…> is its destination.
+      ['![a [b](c) d](<http://z/]>) e', ':overlay[![a [b](c) d](<http://z/&#93;>) e]{req=R}'],
       // In a destination, a title or HTML, the text applied turns it back too.
       ['see [a](http://x/] "t ]")', ':overlay[see [a](http://x/&#93; "t &#93;")]{req=R}'],
       ['see ![a](i.png "t ]")', ':overlay[see ![a](i.png "t &#93;")]{req=R}'],

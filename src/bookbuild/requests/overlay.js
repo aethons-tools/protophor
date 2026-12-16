@@ -301,10 +301,12 @@ const AUTOLINK = /<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>\x00-\x1f]*>/y
 
 // rawSpans returns the [start, end) of each code span, backticks and all,
 // and each autolink, its <> and all, in text: those that read a bracket or a
-// character reference as it is. It reads brackets as remark does, so a <…>
-// that is a link's destination is no autolink: a [ in a code span, an
-// autolink, raw HTML or a link's destination or title opens nothing, and a
-// link makes the [ before it (an image's ![ too) open no link.
+// character reference as it is. It reads an inline link's brackets as
+// remark does, so a <…> that is a link's destination is no autolink: a [ in
+// a code span, an autolink, raw HTML or a link's destination or title opens
+// nothing, and a link makes the [ before it open no link (an image's ![
+// still can). It can't see a page's link definitions: a [b] that is a
+// reference link leaves the [ before it open.
 function rawSpans (text) {
   const spans = []
   // open holds the [ no ] has closed yet, each {image, active}.
@@ -320,7 +322,7 @@ function rawSpans (text) {
       const o = open.pop()
       const end = o.active && text[i + 1] === '(' ? linkEnd(text, i + 1) : -1
       if (end < 0) continue
-      if (!o.image) for (const b of open) b.active = false
+      if (!o.image) for (const b of open) if (!b.image) b.active = false
       i = end - 1
     } else if (text[i] === '<' && AUTOLINK.test(text)) {
       spans.push([i, AUTOLINK.lastIndex])

@@ -185,11 +185,11 @@ test('a page\'s mermaid fence is a draft until asked for, then renders after the
 })
 
 test('the diagram worker renders a page with the book build', async (t) => {
-  const { root } = fixture(t)
+  const { root, defer } = fixture(t)
   await requests.open(root, 'COV-1')
   const { Worker } = await import('node:worker_threads')
   const w = new Worker(new URL('../src/diagram-worker.js', import.meta.url), { workerData: {} })
-  t.after(() => w.terminate())
+  defer(() => w.terminate())
   const ask = (job) => new Promise((resolve) => { w.once('message', resolve); w.postMessage(job) })
   const dir = join(requests.worktree(root, 'COV-1'), ARCH)
   assert.deepEqual(await ask({ id: 1, dir, path: 'manual-diagrams.md', text: '---\n---\n# D\n', titles: new Map() }), { id: 1 })

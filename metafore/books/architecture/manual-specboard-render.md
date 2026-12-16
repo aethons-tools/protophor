@@ -59,7 +59,7 @@ and not while focus is in the panel: then each edit, theirs or anyone's, shows a
 A link that names no page or section shows red, and the line under the page counts them.
 A `mermaid` fence shows its source until typing pauses for 2 s;
 then the book build's `diagrams.js` renders it with headless Chrome and, run from source, the books' `mmdc` (`src/node_modules`; the plugin: [](protophor-plugin.md)),
-in a worker thread, caching in the repository's `.protophor/diagrams/`, as `protophor build` and `protophor site` do.
+in a worker thread, caching in the repository's `.protophor/diagrams/`.
 A link on the page to another page opens that page, and one to a place on the page scrolls there.
 
 ## When it doesn't render

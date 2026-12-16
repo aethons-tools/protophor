@@ -301,26 +301,32 @@ const AUTOLINK = /<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>\x00-\x1f]*>/y
 
 // rawSpans returns the [start, end) of each code span, backticks and all,
 // and each autolink, its <> and all, in text: those that read a bracket or a
-// character reference as it is.
+// character reference as it is. It reads brackets as remark does, so a <…>
+// that is a link's destination is no autolink: a [ in a code span, an
+// autolink, raw HTML or a link's destination or title opens nothing, and a
+// link makes the [ before it (an image's ![ too) open no link.
 function rawSpans (text) {
   const spans = []
-  // open counts the [ no ] has closed yet; closed is the offset of the last
-  // ] that closed one.
-  let open = 0
-  let closed = -1
+  // open holds the [ no ] has closed yet, each {image, active}.
+  const open = []
   for (let i = 0; i < text.length; i++) {
     AUTOLINK.lastIndex = i
+    HTML.lastIndex = i
     if (text[i] === '\\') i++
-    else if (text[i] === '[') open++
-    else if (text[i] === ']' && open) {
-      open--
-      closed = i
-    // A link's destination in <>, after a ] that closes a [, then ( and
-    // maybe whitespace, is no autolink.
-    } else if (text[i] === '<' && /\]\([ \t]*\n?[ \t]*$/.exec(text.slice(0, i))?.index !== closed && AUTOLINK.test(text)) {
+    else if (text[i] === '[' || (text[i] === '!' && text[i + 1] === '[')) {
+      open.push({ image: text[i] === '!', active: true })
+      if (text[i] === '!') i++
+    } else if (text[i] === ']' && open.length) {
+      const o = open.pop()
+      const end = o.active && text[i + 1] === '(' ? linkEnd(text, i + 1) : -1
+      if (end < 0) continue
+      if (!o.image) for (const b of open) b.active = false
+      i = end - 1
+    } else if (text[i] === '<' && AUTOLINK.test(text)) {
       spans.push([i, AUTOLINK.lastIndex])
       i = AUTOLINK.lastIndex - 1
-    } else if (text[i] === '`') {
+    } else if (text[i] === '<' && HTML.test(text)) i = HTML.lastIndex - 1
+    else if (text[i] === '`') {
       let n = 1
       while (text[i + n] === '`') n++
       const close = new RegExp(`(?<!\`)\`{${n}}(?!\`)`, 'g')
@@ -333,6 +339,45 @@ function rawSpans (text) {
     }
   }
   return spans
+}
+
+// Inline raw HTML at a position (sticky): an open or closing tag, a comment,
+// a processing instruction, a declaration or a CDATA section.
+const ATTR = String.raw`\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>\x60]+|'[^']*'|"[^"]*"))?`
+const HTML = new RegExp(String.raw`<(?:[A-Za-z][A-Za-z0-9-]*(?:${ATTR})*\s*\/?>|\/[A-Za-z][A-Za-z0-9-]*\s*>|!---?>|!--[^]*?-->|\?[^]*?\?>|![A-Za-z][^>]*>|!\[CDATA\[[^]*?\]\]>)`, 'y')
+
+// A link's destination in <>, or not, and its title, at a position (sticky).
+const BRACKETED = /<(?:[^<>\n\\]|\\.)*>/y
+const TITLE = /"(?:[^"\\]|\\[^])*"|'(?:[^'\\]|\\[^])*'|\((?:[^()\\]|\\[^])*\)/y
+const SPACE = /[ \t]*\n?[ \t]*/y
+
+// linkEnd returns the end of the (destination "title") of an inline link
+// whose ( is at text[i], or -1 when text has none there.
+function linkEnd (text, i) {
+  const at = (re, j) => {
+    re.lastIndex = j
+    return re.test(text) ? re.lastIndex : -1
+  }
+  let j = at(SPACE, i + 1)
+  if (text[j] === '<') {
+    j = at(BRACKETED, j)
+    if (j < 0) return -1
+  } else {
+    // A destination not in <> holds no space or control character, and its
+    // parentheses balance.
+    let depth = 0
+    for (; j < text.length; j++) {
+      if (text[j] === '\\' && j + 1 < text.length) j++
+      else if (text[j] === '(') depth++
+      else if (text[j] === ')' && depth) depth--
+      else if (text[j] === ')' || text[j] <= ' ' || text[j] === '\x7f') break
+    }
+    if (depth) return -1
+  }
+  const gap = at(SPACE, j)
+  if (gap > j && at(TITLE, gap) >= 0) j = at(SPACE, TITLE.lastIndex)
+  else j = gap
+  return text[j] === ')' ? j + 1 : -1
 }
 
 // unmark returns marked text without its markers: the blocks marked removed

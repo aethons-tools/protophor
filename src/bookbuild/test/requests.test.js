@@ -45,6 +45,17 @@ to measure cost per session and check prompt caching :mf-insert{req=COV-1001 id=
     assert.equal(got.html, '<p>Before.</p>\n<p>After.</p>')
   })
 
+  test('an insert leaves no empty list item, and no empty list', async () => {
+    const got = await html('* One.\n* :mf-insert{req=COV-7 id=1}\n* Two.\n\n1. ::mf-insert{req=COV-7 id=2}\n\nMid.\n\n* :mf-insert{req=COV-7 id=3}\n  * :mf-insert{req=COV-7 id=4}\n\nAfter.')
+    assert.deepEqual(got.messages, [])
+    assert.equal(got.html, '<ul>\n<li>One.</li>\n<li>Two.</li>\n</ul>\n<p>Mid.</p>\n<p>After.</p>')
+  })
+
+  test('an item whose text is inserts only keeps its sub-list, and an empty item stays', async () => {
+    const got = await html('* :mf-insert{req=COV-7 id=1}\n  * Sub.\n*\n* Two.')
+    assert.equal(got.html, '<ul>\n<li>\n<ul>\n<li>Sub.</li>\n</ul>\n</li>\n<li></li>\n<li>Two.</li>\n</ul>')
+  })
+
   test('a change keeps a heading and its slug, and the page\'s links are checked inside it', async () => {
     const got = await html(':::mf-change{req=COV-7 id=1}\n## Kept\n\nSee [](b.md#gone).\n:::\n\nTo [here](#kept).')
     assert.match(got.html, /<h2 id="kept">Kept<\/h2>/)

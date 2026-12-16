@@ -41,10 +41,10 @@ slots:
 }
 
 async function serve (t) {
-  const { root } = fixture(t, { files })
+  const { root, defer } = fixture(t, { files })
   const app = await createApp({ root, log: () => {}, bundle: async () => 'bundle', checkpoints: { sweep: 3_600_000 } })
   const server = await app.listen(0)
-  t.after(async () => {
+  defer(async () => {
     await app.cosync.close()
     server.close()
   })

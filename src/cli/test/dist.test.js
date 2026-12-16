@@ -223,5 +223,5 @@ test('Check builds the books with protophor board build', { skip, timeout: 120_0
   const noChrome = res.findings.filter((f) => /no headless Chrome/.test(f.message))
   if (!browser) return assert.equal(noChrome.length, 1, findings)
   assert.deepEqual(noChrome, [], findings)
-  assert.ok(readdirSync(join(root, 'manual', 'build', 'diagrams')).some((f) => f.endsWith('.svg')), findings)
+  assert.ok(readdirSync(join(root, '.protophor', 'diagrams')).some((f) => f.endsWith('.svg')), findings)
 })

@@ -135,7 +135,7 @@ const MANUAL = '---\nsummary: The manual.\n---\n# Manual\n\n## Steps\n\nFirst :m
 // tools: the request tooling and git run for real, and the book build is the
 // command options.check.build names.
 async function checked (t, { yml = 'checks:\n  vale: scripts/vale.sh\n  audit: {path: metafore/books/architecture}\n' } = {}) {
-  const { root } = fixture(t, { yml })
+  const { root, defer } = fixture(t, { yml })
   await requests.open(root, 'COV-1')
   const wt = requests.worktree(root, 'COV-1')
   writeFileSync(join(wt, PAGE), MANUAL)
@@ -154,7 +154,7 @@ async function checked (t, { yml = 'checks:\n  vale: scripts/vale.sh\n  audit: {
     if (cmd === 'python3') return { code: 1, stdout: 'ERROR manual.md: dangling link -> x.md\nWARN  INDEX.md: weak read_when trigger\n', stderr: '' }
     return { code: 127, stdout: '', stderr: `no ${cmd}` }
   }
-  return { root, wt, exec, calls }
+  return { root, wt, exec, calls, defer }
 }
 
 test('check runs each tool in the request\'s worktree and places their findings', async (t) => {
@@ -238,10 +238,10 @@ test('Check skips Vale and the audit when checks names neither, and by default',
 })
 
 test('the check route runs Check and keeps its last result', async (t) => {
-  const { root, exec } = await checked(t)
+  const { root, exec, defer } = await checked(t)
   const app = await createApp({ root, log: () => {}, bundle: async () => 'bundle', checkpoints: { sweep: 3_600_000 }, options: { check: { exec, build: ['/build', 'build'] } } })
   const server = await app.listen(0)
-  t.after(() => server.close())
+  defer(() => server.close())
   const base = `http://127.0.0.1:${server.address().port}`
   const call = async (method, path) => (await fetch(base + path, { method, headers: { 'content-type': 'application/json' }, body: method === 'POST' ? '{}' : undefined })).json()
   assert.deepEqual(await call('GET', '/api/requests/COV-1/check'), { running: false, at: null, findings: [] })

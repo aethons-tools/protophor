@@ -130,15 +130,14 @@ test('build fails on a folder with no book', { skip }, (t) => {
 })
 
 test('SIGHUP, the terminal closing, stops the server cleanly, as SIGTERM does', { timeout: 60_000 }, async (t) => {
-  const { root, tmp } = fixture(t)
+  const { root, tmp, defer } = fixture(t)
   const server = spawn(process.execPath, [BIN, 'serve', '--root', root, '--port', '0'], { cwd: tmp })
   let out = ''
   server.stdout.on('data', (d) => { out += d })
   server.stderr.on('data', (d) => { out += d })
   const exited = once(server, 'exit')
-  // Stop it before the fixture's cleanup removes its repository: after hooks
-  // run in the order they were added, the fixture's first.
-  t.after(async () => {
+  // Stop it before the fixture removes its repository.
+  defer(async () => {
     if (server.exitCode === null && server.signalCode === null) server.kill('SIGKILL')
     await exited
   })

@@ -9,7 +9,7 @@ import { fixture, git } from './fixture.js'
 async function serve (t, fx = fixture(t)) {
   const app = await createApp({ root: fx.root, log: () => {}, bundle: async () => 'bundle', checkpoints: { sweep: 3_600_000 } })
   const server = await app.listen(0)
-  t.after(() => server.close())
+  fx.defer(() => server.close())
   const base = `http://127.0.0.1:${server.address().port}`
   const call = async (method, path, body, headers = {}) => {
     const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) })

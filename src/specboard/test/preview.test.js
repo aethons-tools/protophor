@@ -15,10 +15,10 @@ const ARCH = 'metafore/books/architecture'
 
 // serve opens COV-1 on a server.
 async function serve (t, options = {}) {
-  const { root } = fixture(t)
+  const { root, defer } = fixture(t)
   const app = await createApp({ root, log: () => {}, bundle: async () => 'bundle', checkpoints: { sweep: 3_600_000 }, options })
   const server = await app.listen(0)
-  t.after(() => server.close())
+  defer(() => server.close())
   const base = `http://127.0.0.1:${server.address().port}`
   const call = async (method, path, body) => {
     const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
@@ -185,11 +185,11 @@ test('a page\'s mermaid fence is a draft until asked for, then renders after the
 })
 
 test('the diagram worker renders a page with the book build', async (t) => {
-  const { root } = fixture(t)
+  const { root, defer } = fixture(t)
   await requests.open(root, 'COV-1')
   const { Worker } = await import('node:worker_threads')
   const w = new Worker(new URL('../src/diagram-worker.js', import.meta.url), { workerData: {} })
-  t.after(() => w.terminate())
+  defer(() => w.terminate())
   const ask = (job) => new Promise((resolve) => { w.once('message', resolve); w.postMessage(job) })
   const dir = join(requests.worktree(root, 'COV-1'), ARCH)
   assert.deepEqual(await ask({ id: 1, dir, path: 'manual-diagrams.md', text: '---\n---\n# D\n', titles: new Map() }), { id: 1 })

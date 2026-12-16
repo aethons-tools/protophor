@@ -172,7 +172,7 @@ then run: ${name} tidy ${args[0]} --done   (or --abort to put back ${out.head.sl
 // diagramsOf is the book build's diagrams option for root: the cache Check
 // and the preview use, and mmdc (the protophor executable's, or the one the
 // book build finds in its node_modules).
-const diagramsOf = (root, mmdc, more = {}) => ({ cache_dir: join(root, 'manual', 'build', 'diagrams'), ...(mmdc && { mmdc }), ...more })
+const diagramsOf = (root, mmdc, more = {}) => ({ cache_dir: join(root, '.protophor', 'diagrams'), ...(mmdc && { mmdc }), ...more })
 
 // markdownBuild is `build`: the book build of root's books (the folders
 // under metafore/books/ with a book.yml, or each --book) at --ref (default:

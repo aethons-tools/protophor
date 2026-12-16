@@ -403,7 +403,7 @@ export async function check ({ root, id, exec = run, build: buildCmd = null, too
   const [bookbuild, ...pre] = buildCmd ?? [process.execPath, SPECBOARD_JS, 'build']
   // The books with the request applied: their messages at their places.
   const build = async () => {
-    const r = await exec(bookbuild, [...pre, '--root', wt, '--requests', id, '--cache', join(root, 'manual', 'build', 'diagrams'), '--json'], { cwd: wt })
+    const r = await exec(bookbuild, [...pre, '--root', wt, '--requests', id, '--cache', join(root, '.protophor', 'diagrams'), '--json'], { cwd: wt })
     const got = parseBuild(r.stdout)
     if (r.code !== 0 && !got.some((f) => f.level === 'error')) failed('book build', `the books' build failed: ${tail(r.stderr || r.stdout)}`)
     findings.push(...got)

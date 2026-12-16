@@ -4,11 +4,11 @@ read_when: The whiteboard's rendered page shows the wrong text, marks a change w
 owns: the whiteboard's catalog of a request, its render of the open page, the screen's painting of it (marks, the held repaint and the selection put back), and the page's diagrams and unresolved links. Does NOT own the rest of the screen (manual-specboard.md), placing changes (manual-specboard-marks.md), the book build's catalog, overlay and `render` (book-build.md), or diagrams in the books (manual-diagrams.md).
 prereqs: manual-specboard.md for the screen; book-build.md for the catalog and rendering a page
 tier: leaf
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 # Spec whiteboard: the rendered page
 
-The **Page** in the middle of the screen ([The screen](manual-specboard.md#the-screen)) is the open page rendered with the request applied, which is where the request is edited.
+How the whiteboard renders the **Page** in the middle of the screen ([The screen](manual-specboard.md#the-screen)).
 
 ## The catalog
 
@@ -20,8 +20,8 @@ The server updates the catalog when a page, slot, image or attachment is added, 
 by **New page**, **Remove**, a change, a dropped image, or on disk,
 so a link to a new page resolves at once.
 An update reads again only the books whose files or pages changed.
-It tells a file's change from its own links to the file by the file's size and modification time,
-so its links don't start another update.
+It tells a file's change from its own links to the file by the file's size, modification time and inode,
+so its links don't start another update, and a file replaced by a rename still does.
 A click renders from the catalog as the last update read it, without waiting for one under way,
 and the page renders again when that update ends.
 The server keeps a request's renders until its catalog changes, so a page shown again comes at once.
@@ -59,7 +59,7 @@ and not while focus is in the panel: then each edit, theirs or anyone's, shows a
 A link that names no page or section shows red, and the line under the page counts them.
 A `mermaid` fence shows its source until typing pauses for 2 s;
 then the book build's `diagrams.js` renders it with headless Chrome and, run from source, the books' `mmdc` (`src/node_modules`; the plugin: [](protophor-plugin.md)),
-in a worker thread, caching in `src/build/diagrams/` as the books' build does.
+in a worker thread, caching in the repository's `.protophor/diagrams/`, as `protophor build` and `protophor site` do.
 A link on the page to another page opens that page, and one to a place on the page scrolls there.
 
 ## When it doesn't render

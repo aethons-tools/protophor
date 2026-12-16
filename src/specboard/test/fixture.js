@@ -55,8 +55,11 @@ export function fixture (t, { main = 'main', files = FILES, yml = null } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'specboard-'))
   const deferred = []
   t.after(async () => {
-    for (const fn of deferred.reverse()) await fn()
-    rmSync(tmp, { recursive: true, force: true })
+    try {
+      for (const fn of deferred.reverse()) await fn()
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+    }
   })
   const origin = join(tmp, 'cove.git')
   const seed = join(tmp, 'seed')

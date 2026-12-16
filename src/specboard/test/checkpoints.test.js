@@ -21,7 +21,7 @@ async function setup (t, opts = {}) {
   await requests.open(fx.root, 'COV-1')
   const events = new EventEmitter()
   const cp = checkpoints.create({ root: fx.root, session: 'j.editor', log: () => {}, events, ...opts })
-  t.after(cp.stop)
+  fx.defer(cp.stop)
   const wt = requests.worktree(fx.root, 'COV-1')
   const edit = (text, file = PAGE) => writeFileSync(join(wt, file), text)
   const message = (rev = 'HEAD') => git(wt, 'log', '-1', '--format=%B', rev)
@@ -204,13 +204,13 @@ test('a commit a tidy made and its abort kept is pushed by the next checkpoint',
 
 test('editors not yet committed survive a restart', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
-  const { cp, edit, message, root, events } = await setup(t)
+  const { cp, edit, message, root, events, defer } = await setup(t)
   edit('= Manual\n\nOne.\n')
   await cp.edited('COV-1', 'ana')
   cp.stop()
 
   const again = checkpoints.create({ root, session: 'j.editor', log: () => {}, events })
-  t.after(again.stop)
+  defer(again.stop)
   await again.look('COV-1')
   const fired = once(events, 'checkpoint')
   t.mock.timers.tick(120_000)
@@ -306,10 +306,10 @@ test('a tidy that keeps the tree is pushed with a lease, and later checkpoints a
 })
 
 test('a new request is its opener\'s first edit, and the tidy routes `just specboard tidy` calls', async (t) => {
-  const { root } = fixture(t)
+  const { root, defer } = fixture(t)
   const app = await createApp({ root, log: () => {}, bundle: async () => 'bundle', checkpoints: { sweep: 3_600_000 } })
   const server = await app.listen(0)
-  t.after(() => server.close())
+  defer(() => server.close())
   const base = `http://127.0.0.1:${server.address().port}`
   const call = async (method, path, body, headers = {}) => {
     const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) })

@@ -1,10 +1,10 @@
 ---
 summary: "How the spec whiteboard writes a request as a person edits the page rendered with it applied (`requests/edit.js`): placing an insert, a change or a delete with `+`, Enter and Delete, where a change can't go, the slots and their hashes in `request.yml`, stale slots and Re-anchor, New page, Remove and Restore, writing after another request, the page tree's flags, the Request tab, and `GET /api/requests/<id>/changes`."
 read_when: A whiteboard change lands in the wrong place, is refused, or its slot goes stale, a page the request adds or removes looks wrong, the request's `after` or its flags and Request tab look wrong, or you are changing how src/specboard/ places anchors and writes `request.yml`.
-owns: How the whiteboard places and drops anchors and writes slots, where a change can't go, Re-anchor, New page, Remove and Restore, writing after a request, the page tree's flags, the Request tab, and GET /api/requests/<id>/changes. Does NOT own the request format and the hash (metafore-requests.md), the writer `requests/edit.js` (metafore-requests.md), the rendered page and the screen (manual-specboard.md), or the slots' co-editing (manual-specboard-coediting.md).
-prereqs: manual-specboard.md for the screen and the rendered page; metafore-requests.md for the anchors, slots, and hashes
+owns: How the whiteboard places and drops anchors and writes slots, where a change can't go, Re-anchor, New page, Remove and Restore, writing after a request, the page tree's flags, the Request tab, and GET /api/requests/<id>/changes. Does NOT own the request format and the hash (metafore-requests.md), the writer `requests/edit.js` (metafore-requests.md), the screen (manual-specboard.md), the rendered page (manual-specboard-render.md), or the slots' co-editing (manual-specboard-coediting.md).
+prereqs: manual-specboard.md for the screen; manual-specboard-render.md for the rendered page; metafore-requests.md for the anchors, slots, and hashes
 tier: leaf
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 # Spec whiteboard: changes, anchors, and slots

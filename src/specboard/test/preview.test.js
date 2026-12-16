@@ -15,10 +15,10 @@ const ARCH = 'metafore/books/architecture'
 
 // serve opens COV-1 on a server.
 async function serve (t, options = {}) {
-  const { root } = fixture(t)
+  const { root, defer } = fixture(t)
   const app = await createApp({ root, log: () => {}, bundle: async () => 'bundle', checkpoints: { sweep: 3_600_000 }, options })
   const server = await app.listen(0)
-  t.after(() => server.close())
+  defer(() => server.close())
   const base = `http://127.0.0.1:${server.address().port}`
   const call = async (method, path, body) => {
     const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })

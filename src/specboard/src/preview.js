@@ -85,12 +85,12 @@ export function mount (app) {
   app.events.on('request-closed', drop)
 
   // Diagrams: the book build's diagrams plugin with the books' mmdc
-  // (manual/node_modules) and cache (manual/build/diagrams), warmed in a
-  // worker. With no headless Chrome, a diagram shows its source with a note.
+  // (src/node_modules) and the repository's cache (.protophor/diagrams),
+  // warmed in a worker. With no headless Chrome, a diagram shows its source with a note.
   // options.preview.worker starts another worker with the config
   // (the protophor executable's); options.preview.load loads the
   // book build for the catalogs (the tests' counting one).
-  const diagramConfig = { cache_dir: join(app.root, 'manual', 'build', 'diagrams'), ...(app.mmdc && { mmdc: app.mmdc }) }
+  const diagramConfig = { cache_dir: join(app.root, '.protophor', 'diagrams'), ...(app.mmdc && { mmdc: app.mmdc }) }
   let worker = null
   const waiting = new Map()
   let seq = 0
@@ -163,12 +163,17 @@ export function mount (app) {
     const page = catalog.page(body.file)
     if (!page) throw new app.HTTPError(404, `${body.file} is not a page of a book`)
     const { path, dir, url } = page
+    // A sync may end while this renders: the request's fields are read with
+    // the books, so the render is all of one sync.
+    const { left: leftOut, titles, requests: applied } = catalog
+    const source = catalog.source(body.file)
+    const added = catalog.added.get(body.file) ?? null
     const text = page.catalog.pages.get(path).text
-    const overlay = { titles: catalog.titles }
+    const overlay = { titles }
     const mermaid = MERMAID.test(text)
     let state = 'draft'
     if (body.diagrams && mermaid) {
-      const error = await warm({ dir, path, text, titles: catalog.titles })
+      const error = await warm({ dir, path, text, titles })
       state = error || 'rendered'
     }
     const drawn = state === 'rendered' && diagramConfig
@@ -182,19 +187,18 @@ export function mount (app) {
       out = await renderMarkdown(page.catalog, path, { overlay })
     }
     if (state === 'rendered') prune(page.catalog.files, out.html)
-    const left = catalog.left && `${id} renders as-is: ${(LEFT[catalog.left.reason] ?? (() => catalog.left.reason))(catalog.left.with)}`
-    const source = catalog.source(body.file)
+    const left = leftOut && `${id} renders as-is: ${(LEFT[leftOut.reason] ?? (() => leftOut.reason))(leftOut.with)}`
     const own = await readFile(join(requests.worktree(app.root, id), ...source.split('/')), 'utf8').catch(() => '')
     const sources = { p: own }
     for (const m of out.html.matchAll(/data-place="s:([^/"]+)\/([^:"]+):/g)) {
-      const text = catalog.requests.get(unescapeAttr(m[1]))?.slots.get(unescapeAttr(m[2]))?.text
+      const text = applied.get(unescapeAttr(m[1]))?.slots.get(unescapeAttr(m[2]))?.text
       if (text !== undefined) sources[`s:${unescapeAttr(m[1])}/${unescapeAttr(m[2])}`] = text
     }
     const { requests: model } = await bookbuild()
     const anchors = model.findAnchors(own).anchors
-      .filter((a) => !catalog.titles.has(a.req))
+      .filter((a) => !titles.has(a.req))
       .map((a) => ({ req: a.req, slot: a.id, kind: a.kind, start: a.start, end: a.end }))
-    return { title: out.title, html: out.html, url, unresolved: out.unresolved, messages: out.messages, diagrams: state, mermaid, left, generation, source, sources, anchors, added: catalog.added.get(body.file) ?? null }
+    return { title: out.title, html: out.html, url, unresolved: out.unresolved, messages: out.messages, diagrams: state, mermaid, left, generation, source, sources, anchors, added }
   }
 
   // GET ?url=<site URL> names the page published there: {file}, or {file: null}.

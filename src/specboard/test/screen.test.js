@@ -16,10 +16,10 @@ const skip = browserPath || process.env.CI ? false : 'no headless Chrome: set JA
 // serve opens COV-1 and starts COV-2, which adds a page, on a server with
 // the client bundled; it returns a page of a browser.
 async function serve (t) {
-  const { root } = fixture(t)
+  const { root, defer } = fixture(t)
   const app = await createApp({ root, log: () => {}, checkpoints: { sweep: 3_600_000 } })
   const server = await app.listen(0)
-  t.after(() => server.close())
+  defer(() => server.close())
   const base = `http://127.0.0.1:${server.address().port}`
   const call = async (method, path, body) => {
     const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })

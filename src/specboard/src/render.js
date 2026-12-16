@@ -7,9 +7,9 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-// BOOKBUILD is the book build's folder: manual/bookbuild/ in the repository,
+// BOOKBUILD is the book build's folder: src/bookbuild/ in the repository,
 // lib/bookbuild/ beside lib/specboard/ in the spec-board skill. Its packages
-// are the books' (manual/node_modules), not the server's.
+// are the books' (src/node_modules), not the server's.
 export const BOOKBUILD = [join(HERE, '..', '..', 'bookbuild'), join(HERE, '..', '..', '..', 'bookbuild')]
   .find((d) => existsSync(join(d, 'index.js'))) ?? join(HERE, '..', '..', 'bookbuild')
 let bookbuildModule = null

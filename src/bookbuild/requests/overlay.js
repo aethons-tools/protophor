@@ -257,30 +257,44 @@ function inline (text, attrs, put) {
 
 // label returns text fit for a directive's label, whose end is the first ]
 // that no [ before it partners, counting every bracket that no backslash
-// escapes, in a code span too: a bracket with no partner, and a trailing
-// backslash, written as a character reference (&#91; &#93; &#92;), which
-// unmark turns back; undefined when a bracket with no partner is in a code
-// span, where an escape would show, or in an autolink, which doesn't read a
-// character reference. It returns the label in pieces, [s, at,
-// n?]: s stands for the text at offset at (n characters of it, for a
-// character reference).
+// escapes, in a code span too, and one in raw HTML only against one in the
+// same raw HTML, as remark reads neither as a link's: a bracket with no
+// partner, and a trailing backslash, written as a character reference
+// (&#91; &#93; &#92;), which unmark turns back; undefined when a bracket
+// with no partner is in a code span, where an escape would show, or in an
+// autolink, which doesn't read a character reference. It returns the label
+// in pieces, [s, at, n?]: s stands for the text at offset at (n characters
+// of it, for a character reference).
 function label (text) {
-  const spans = rawSpans(text)
+  const html = []
+  const spans = rawSpans(text, html)
   const refs = new Set()
   const open = []
-  for (let i = 0, s = 0; i < text.length; i++) {
+  // tag holds the [ open in the raw HTML at i.
+  let tag = []
+  const close = () => {
+    for (const o of tag) refs.add(o.i)
+    tag = []
+  }
+  for (let i = 0, s = 0, h = 0; i < text.length; i++) {
     while (s < spans.length && spans[s][1] <= i) s++
+    while (h < html.length && html[h][1] <= i) {
+      h++
+      close()
+    }
     const code = s < spans.length && spans[s][0] <= i
+    const brackets = h < html.length && html[h][0] <= i ? tag : open
     if (text[i] === '\\') {
       if (i === text.length - 1) refs.add(i)
       else if ('[]\\'.includes(text[i + 1])) i++
-    } else if (text[i] === '[') open.push({ i, code })
+    } else if (text[i] === '[') brackets.push({ i, code })
     else if (text[i] === ']') {
-      if (open.length) open.pop()
+      if (brackets.length) brackets.pop()
       else if (code) return undefined
       else refs.add(i)
     }
   }
+  close()
   for (const o of open) {
     if (o.code) return undefined
     refs.add(o.i)
@@ -300,14 +314,15 @@ function label (text) {
 const AUTOLINK = /<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>\x00-\x1f]*>/y
 
 // rawSpans returns the [start, end) of each code span, backticks and all,
-// and each autolink, its <> and all, in text: those that read a bracket or a
-// character reference as it is. It reads an inline link's brackets as
+// each autolink, its <> and all, and each CDATA section, in text: those that
+// read a bracket or a character reference as it is. It reads an inline link's brackets as
 // remark does, so a <…> that is a link's destination is no autolink: a [ in
 // a code span, an autolink, raw HTML or a link's destination or title opens
 // nothing, and a link makes the [ before it open no link (an image's ![
 // still can). It can't see a page's link definitions: a [b] that is a
-// reference link leaves the [ before it open.
-function rawSpans (text) {
+// reference link leaves the [ before it open. Given an array html, it puts
+// the [start, end) of each other raw HTML in it.
+function rawSpans (text, html = []) {
   const spans = []
   // open holds the [ no ] has closed yet, each {image, active}.
   const open = []
@@ -327,8 +342,11 @@ function rawSpans (text) {
     } else if (text[i] === '<' && AUTOLINK.test(text)) {
       spans.push([i, AUTOLINK.lastIndex])
       i = AUTOLINK.lastIndex - 1
-    } else if (text[i] === '<' && HTML.test(text)) i = HTML.lastIndex - 1
-    else if (text[i] === '`') {
+    } else if (text[i] === '<' && HTML.test(text)) {
+      if (text.startsWith('<![CDATA[', i)) spans.push([i, HTML.lastIndex])
+      else html.push([i, HTML.lastIndex])
+      i = HTML.lastIndex - 1
+    } else if (text[i] === '`') {
       let n = 1
       while (text[i + n] === '`') n++
       const close = new RegExp(`(?<!\`)\`{${n}}(?!\`)`, 'g')

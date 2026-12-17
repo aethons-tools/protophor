@@ -10,6 +10,7 @@ import { hash, pageHash, strip } from '../requests/model.js'
 import { catalog, render } from '../index.js'
 import { site } from '../site.js'
 import { book, page } from './helpers.js'
+import { parsePage, walk } from '../lib/tree.js'
 
 const ROOT = fileURLToPath(new URL('fixture-requests-overlay', import.meta.url))
 const BOOK = path.join(ROOT, 'metafore/books/architecture')
@@ -196,14 +197,20 @@ plan ends there.
       ['[a](<http://x/[>) x](<http://y/]>) z', ':overlay[[a](<http://x/[>) x](]{req=R}<http://y/]>:overlay[) z]{req=R}'],
       ['[a](http://x/[) x](<http://y/]>) z', ':overlay[[a](http://x/[) x](]{req=R}<http://y/]>:overlay[) z]{req=R}'],
       ['[a](u "[") x](<http://y/]>) z', ':overlay[[a](u "[") x](]{req=R}<http://y/]>:overlay[) z]{req=R}'],
-      ['a <span title="["> x](<http://y/]>) z', ':overlay[a <span title="["> x](]{req=R}<http://y/]>:overlay[) z]{req=R}'],
+      ['a <span title="["> x](<http://y/]>) z', ':overlay[a <span title="&#91;"> x&#93;(]{req=R}<http://y/]>:overlay[) z]{req=R}'],
       ['[a [b](c) d](<http://z/]>) e', ':overlay[[a [b](c) d](]{req=R}<http://z/]>:overlay[) e]{req=R}'],
       // An image may hold a link: its ![ stays open, so <…> is its destination.
       ['![a [b](c) d](<http://z/]>) e', ':overlay[![a [b](c) d](<http://z/&#93;>) e]{req=R}'],
       // In a destination, a title or HTML, the text applied turns it back too.
       ['see [a](http://x/] "t ]")', ':overlay[see [a](http://x/&#93; "t &#93;")]{req=R}'],
       ['see ![a](i.png "t ]")', ':overlay[see ![a](i.png "t &#93;")]{req=R}'],
-      ['a <span title="]">b</span>', ':overlay[a <span title="&#93;">b</span>]{req=R}']
+      ['a <span title="]">b</span>', ':overlay[a <span title="&#93;">b</span>]{req=R}'],
+      // A bracket in raw HTML partners none outside it.
+      ['[ x <span title="]"> y](<http://y/]>)', ':overlay[[ x <span title="&#93;"> y](<http://y/&#93;>)]{req=R}'],
+      // A CDATA section reads no character reference: its brackets count as a code span's.
+      ['x <![CDATA[ [ ]]> y]', ':overlay[x <![CDATA[ [ ]]> y]]{req=R}'],
+      ['[y <![CDATA[ ] ]]>', ':overlay[[y <![CDATA[ ] ]]>]{req=R}'],
+      ['x <![CDATA[ ] ]]> y', ':overlay[x ]{req=R}<![CDATA[ ] ]]>:overlay[ y]{req=R}']
     ]) {
       const root = repo(Object.fromEntries([
         ['metafore/books/b/a.md', page('Text :mf-insert{req=R id=1} end.')],
@@ -223,6 +230,22 @@ plan ends there.
     const o = overlay(root, ['R'])
     assert.ok(o.marked.get('b/a.md').includes('Text :overlay[&#91;x&#93;(y)]{req=R} end.'))
     assert.ok(o.pages.get('b/a.md').includes('Text [x](y) end.'))
+  })
+
+  test('a link around raw HTML that holds a bracket keeps its destination in the marked view', () => {
+    const slot = '[ x <span title="]"> y](<http://y/]>)'
+    const root = repo(Object.fromEntries([
+      ['metafore/books/b/a.md', page('Text :mf-insert{req=R id=1} end.')],
+      request('R', { 1: slot })
+    ]))
+    const o = overlay(root, ['R'])
+    const urls = (text) => {
+      const found = []
+      walk(parsePage(text), (n) => { if (n.type === 'link') found.push(n.url) })
+      return found
+    }
+    assert.deepEqual(urls(o.marked.get('b/a.md')), ['http://y/]'])
+    assert.deepEqual(urls(o.pages.get('b/a.md')), ['http://y/]'])
   })
 
   test('the text in a later request\'s line keeps its brackets inside an earlier one\'s', () => {

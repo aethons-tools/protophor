@@ -206,7 +206,11 @@ plan ends there.
       ['see ![a](i.png "t ]")', ':overlay[see ![a](i.png "t &#93;")]{req=R}'],
       ['a <span title="]">b</span>', ':overlay[a <span title="&#93;">b</span>]{req=R}'],
       // A bracket in raw HTML partners none outside it.
-      ['[ x <span title="]"> y](<http://y/]>)', ':overlay[[ x <span title="&#93;"> y](<http://y/&#93;>)]{req=R}']
+      ['[ x <span title="]"> y](<http://y/]>)', ':overlay[[ x <span title="&#93;"> y](<http://y/&#93;>)]{req=R}'],
+      // A CDATA section reads no character reference: its brackets count as a code span's.
+      ['x <![CDATA[ [ ]]> y]', ':overlay[x <![CDATA[ [ ]]> y]]{req=R}'],
+      ['[y <![CDATA[ ] ]]>', ':overlay[[y <![CDATA[ ] ]]>]{req=R}'],
+      ['x <![CDATA[ ] ]]> y', ':overlay[x ]{req=R}<![CDATA[ ] ]]>:overlay[ y]{req=R}']
     ]) {
       const root = repo(Object.fromEntries([
         ['metafore/books/b/a.md', page('Text :mf-insert{req=R id=1} end.')],

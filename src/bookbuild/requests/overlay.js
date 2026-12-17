@@ -314,14 +314,14 @@ function label (text) {
 const AUTOLINK = /<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>\x00-\x1f]*>/y
 
 // rawSpans returns the [start, end) of each code span, backticks and all,
-// and each autolink, its <> and all, in text: those that read a bracket or a
-// character reference as it is. It reads an inline link's brackets as
+// each autolink, its <> and all, and each CDATA section, in text: those that
+// read a bracket or a character reference as it is. It reads an inline link's brackets as
 // remark does, so a <…> that is a link's destination is no autolink: a [ in
 // a code span, an autolink, raw HTML or a link's destination or title opens
 // nothing, and a link makes the [ before it open no link (an image's ![
 // still can). It can't see a page's link definitions: a [b] that is a
 // reference link leaves the [ before it open. Given an array html, it puts
-// the [start, end) of each raw HTML in it.
+// the [start, end) of each other raw HTML in it.
 function rawSpans (text, html = []) {
   const spans = []
   // open holds the [ no ] has closed yet, each {image, active}.
@@ -343,7 +343,8 @@ function rawSpans (text, html = []) {
       spans.push([i, AUTOLINK.lastIndex])
       i = AUTOLINK.lastIndex - 1
     } else if (text[i] === '<' && HTML.test(text)) {
-      html.push([i, HTML.lastIndex])
+      if (text.startsWith('<![CDATA[', i)) spans.push([i, HTML.lastIndex])
+      else html.push([i, HTML.lastIndex])
       i = HTML.lastIndex - 1
     } else if (text[i] === '`') {
       let n = 1

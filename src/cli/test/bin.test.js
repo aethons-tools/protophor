@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -114,7 +114,10 @@ test('a signal while it unpacks leaves no half executable', { skip, timeout: 30_
   writeFileSync(join(tmp, 'slow', 'gzip'), '#!/bin/sh\necho half\nexec sleep 30\n')
   chmodSync(join(tmp, 'slow', 'gzip'), 0o755)
   const child = spawn(join(dir, 'bin', 'protophor'), [], { env: { ...env, PATH: `${join(tmp, 'slow')}:${env.PATH}` }, detached: true })
-  const half = () => existsSync(base) && readdirSync(base).some((k) => readdirSync(join(base, k)).some((f) => f.startsWith(`${NAME}.`)))
+  // Half of it written, not just the file there: a signal that lands
+  // before gzip runs is caught in the shell's child before its exec, and
+  // lost, so it waits out the sleep.
+  const half = () => existsSync(base) && readdirSync(base).some((k) => readdirSync(join(base, k)).some((f) => f.startsWith(`${NAME}.`) && statSync(join(base, k, f)).size > 0))
   for (const end = Date.now() + 10_000; !half();) {
     assert.ok(Date.now() < end, 'no half executable in the cache')
     await new Promise((resolve) => setTimeout(resolve, 20))

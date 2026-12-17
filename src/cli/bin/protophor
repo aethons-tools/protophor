@@ -74,11 +74,15 @@ if [ ! -x "$exe" ] && [ -f "$exe.gz" ]; then
     done
     # Unpacked beside it, then renamed over it in one step, so a run sees
     # the whole executable or none, and one that runs it keeps its own.
-    tmp=$(mktemp "$cache/$name.XXXXXX" 2>/dev/null) || fail "can't write $cache"
+    # The traps come first, so a signal that lands just after mktemp
+    # still removes the file; until then $tmp is empty, and rm -f "" is
+    # harmless.
+    tmp=
     trap 'rm -f "$tmp"' EXIT
     trap 'rm -f "$tmp"; exit 129' HUP
     trap 'rm -f "$tmp"; exit 130' INT
     trap 'rm -f "$tmp"; exit 143' TERM
+    tmp=$(mktemp "$cache/$name.XXXXXX" 2>/dev/null) || fail "can't write $cache"
     gzip -dc "$exe.gz" >"$tmp" && chmod 755 "$tmp" && mv -f "$tmp" "$cache/$name" || fail "can't unpack $exe.gz into $cache"
     trap - EXIT HUP INT TERM
   fi

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -123,6 +123,55 @@ test('a render during a sync answers from the books the last sync read, and the 
   release()
   await synced
   assert.equal((await render(call, 'architecture/INDEX.md')).generation, before.generation + 1)
+})
+
+test('a render a sync ends under is all of the sync before: its source, left, added and anchors', { timeout: 60_000 }, async (t) => {
+  // The worker holds each render at its diagrams until released.
+  const held = []
+  let asked
+  const worker = () => {
+    const w = new EventEmitter()
+    w.unref = () => {}
+    w.terminate = () => {}
+    w.postMessage = (job) => held.push(() => w.emit('message', { id: job.id })) && asked()
+    return w
+  }
+  const { call, wt, app } = await serve(t, { preview: { worker } })
+  const fence = '\n```mermaid\ngraph LR; A-->B\n```\n'
+  writeFileSync(join(wt, ARCH, 'manual.md'), '---\nsummary: The manual.\n---\n# Manual\n\n## Steps\n\nFirst :mf-change[one]{req=COV-1 id=1} step.\n' + fence)
+  mkdirSync(join(wt, 'metafore/requests/COV-1/architecture'), { recursive: true })
+  writeFileSync(join(wt, 'metafore/requests/COV-1/architecture/drawn.md'), '---\n---\n# Drawn\n' + fence)
+  const catalog = await app.preview.catalog('COV-1')
+  await catalog.sync()
+  // holding renders file with its diagrams while a sync that leaves COV-1
+  // out (its request.yml has format errors) runs to its end.
+  const yml = join(wt, 'metafore/requests/COV-1/request.yml')
+  const good = readFileSync(yml, 'utf8')
+  const holding = async (file) => {
+    const waiting = new Promise((resolve) => { asked = resolve })
+    const out = render(call, file, { diagrams: true })
+    await waiting
+    writeFileSync(yml, 'title: One step\nchangelog: The manual counts its steps\nslots:\n  1:\n    bogus: 1\n')
+    await catalog.sync()
+    assert.match(catalog.left?.reason, /^errors$/)
+    held.shift()()
+    const got = await out
+    writeFileSync(yml, good)
+    await catalog.sync()
+    return got
+  }
+  // A page in the books: COV-1 applied, its anchor is not one to show.
+  const page = await holding('architecture/manual.md')
+  assert.equal(page.diagrams, 'rendered')
+  assert.equal(page.left, null)
+  assert.deepEqual(page.anchors, [])
+  assert.deepEqual([page.source, page.added], [`${ARCH}/manual.md`, null])
+  // A page COV-1 adds: its own text is in the request's directory.
+  const added = await holding('architecture/drawn.md')
+  assert.equal(added.title, 'Drawn')
+  assert.equal(added.left, null)
+  assert.deepEqual([added.source, added.added], ['metafore/requests/COV-1/architecture/drawn.md', 'COV-1'])
+  assert.match(added.sources.p, /# Drawn/)
 })
 
 test('a page rendered before the book build stopped loading says it did not load, as the others do', { timeout: 60_000 }, async (t) => {

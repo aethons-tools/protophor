@@ -234,9 +234,10 @@ const quote = (v) => /^[\w.-]+$/.test(v) ? v : `"${v.replace(/"/g, '&quot;')}"`
 
 // inline puts text, put in a line by a request (attrs naming it), marked, with
 // put(s, from?, n?) as place's: as one :overlay[…]{attrs}, with label's
-// escapes, or, when the brackets of a code span or an autolink can't be
-// balanced in one label, as one around each stretch between the code spans
-// and autolinks that hold a bracket, which stay outside, unmarked.
+// escapes, or, when the brackets of a code span, an autolink or a CDATA
+// section can't be balanced in one label, as one around each stretch between
+// those that hold a bracket, which stay outside, unmarked, with the link or
+// image they are in.
 function inline (text, attrs, put) {
   const mark = (from, to) => {
     if (from === to) return
@@ -245,9 +246,13 @@ function inline (text, attrs, put) {
     put(`]{${attrs}}`)
   }
   if (label(text) !== undefined) return mark(0, text.length)
+  const links = []
   let at = 0
-  for (const [start, end] of rawSpans(text)) {
-    if (!/[[\]]/.test(text.slice(start, end))) continue
+  for (let [start, end] of rawSpans(text, [], links)) {
+    if (start < at || !/[[\]]/.test(text.slice(start, end))) continue
+    for (const l of links) {
+      if (l.start <= start && end <= l.end) [start, end] = [Math.min(start, l.start), Math.max(end, l.end)]
+    }
     mark(at, start)
     put(text.slice(start, end), start)
     at = end
@@ -258,16 +263,20 @@ function inline (text, attrs, put) {
 // label returns text fit for a directive's label, whose end is the first ]
 // that no [ before it partners, counting every bracket that no backslash
 // escapes, in a code span too, and one in raw HTML only against one in the
-// same raw HTML, as remark reads neither as a link's: a bracket with no
-// partner, and a trailing backslash, written as a character reference
-// (&#91; &#93; &#92;), which unmark turns back; undefined when a bracket
-// with no partner is in a code span, where an escape would show, or in an
-// autolink, which doesn't read a character reference. It returns the label
+// same raw HTML, as remark reads neither as a link's, and a link's or an
+// image's [ only against its ], as remark does: a bracket with no partner,
+// and a trailing backslash, written as a character reference (&#91; &#93;
+// &#92;), which unmark turns back; undefined when a bracket with no partner
+// is in a code span, where an escape would show, or in an autolink or a
+// CDATA section, which don't read a character reference. It returns the label
 // in pieces, [s, at, n?]: s stands for the text at offset at (n characters
 // of it, for a character reference).
 function label (text) {
   const html = []
-  const spans = rawSpans(text, html)
+  const links = []
+  const spans = rawSpans(text, html, links)
+  const opens = new Set(links.map((l) => l.open))
+  const closes = new Set(links.map((l) => l.close))
   const refs = new Set()
   const open = []
   // tag holds the [ open in the raw HTML at i.
@@ -287,9 +296,15 @@ function label (text) {
     if (text[i] === '\\') {
       if (i === text.length - 1) refs.add(i)
       else if ('[]\\'.includes(text[i + 1])) i++
-    } else if (text[i] === '[') brackets.push({ i, code })
-    else if (text[i] === ']') {
-      if (brackets.length) brackets.pop()
+    } else if (text[i] === '[') brackets.push({ i, code, link: opens.has(i) })
+    else if (closes.has(i)) {
+      // The brackets still open in the link's text have no partner.
+      for (let o = open.pop(); !o.link; o = open.pop()) {
+        if (o.code) return undefined
+        refs.add(o.i)
+      }
+    } else if (text[i] === ']') {
+      if (brackets.length && !brackets.at(-1).link) brackets.pop()
       else if (code) return undefined
       else refs.add(i)
     }
@@ -321,22 +336,26 @@ const AUTOLINK = /<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>\x00-\x1f]*>/y
 // nothing, and a link makes the [ before it open no link (an image's ![
 // still can). It can't see a page's link definitions: a [b] that is a
 // reference link leaves the [ before it open. Given an array html, it puts
-// the [start, end) of each other raw HTML in it.
-function rawSpans (text, html = []) {
+// the [start, end) of each other raw HTML in it; given an array links, each
+// inline link and image, {start, end, open, close}: its [start, end), from
+// its ! or [, and the offsets of its [ and ].
+function rawSpans (text, html = [], links = []) {
   const spans = []
-  // open holds the [ no ] has closed yet, each {image, active}.
+  // open holds the [ no ] has closed yet, each {image, active, i}: i is the
+  // offset of its ! or [.
   const open = []
   for (let i = 0; i < text.length; i++) {
     AUTOLINK.lastIndex = i
     HTML.lastIndex = i
     if (text[i] === '\\') i++
     else if (text[i] === '[' || (text[i] === '!' && text[i + 1] === '[')) {
-      open.push({ image: text[i] === '!', active: true })
+      open.push({ image: text[i] === '!', active: true, i })
       if (text[i] === '!') i++
     } else if (text[i] === ']' && open.length) {
       const o = open.pop()
       const end = o.active && text[i + 1] === '(' ? linkEnd(text, i + 1) : -1
       if (end < 0) continue
+      links.push({ start: o.i, end, open: o.i + (o.image ? 1 : 0), close: i })
       if (!o.image) for (const b of open) if (!b.image) b.active = false
       i = end - 1
     } else if (text[i] === '<' && AUTOLINK.test(text)) {

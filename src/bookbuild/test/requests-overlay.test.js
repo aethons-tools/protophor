@@ -210,7 +210,15 @@ plan ends there.
       // A CDATA section reads no character reference: its brackets count as a code span's.
       ['x <![CDATA[ [ ]]> y]', ':overlay[x <![CDATA[ [ ]]> y]]{req=R}'],
       ['[y <![CDATA[ ] ]]>', ':overlay[[y <![CDATA[ ] ]]>]{req=R}'],
-      ['x <![CDATA[ ] ]]> y', ':overlay[x ]{req=R}<![CDATA[ ] ]]>:overlay[ y]{req=R}']
+      ['x <![CDATA[ ] ]]> y', ':overlay[x ]{req=R}<![CDATA[ ] ]]>:overlay[ y]{req=R}'],
+      // A CDATA section's bracket partners none in other raw HTML.
+      ['<![CDATA[ [ ]]> <span title="]"> z', '<![CDATA[ [ ]]>:overlay[ <span title="&#93;"> z]{req=R}'],
+      ['<span title="["><![CDATA[ ] ]]>', ':overlay[<span title="&#91;">]{req=R}<![CDATA[ ] ]]>'],
+      // A link's [ partners only its ]: a link whose code span holds a
+      // bracket with no partner in it stays outside, whole.
+      ['[`<b x="]">`](u)', '[`<b x="]">`](u)'],
+      ['x [`a]`](u) y', ':overlay[x ]{req=R}[`a]`](u):overlay[ y]{req=R}'],
+      ['x [ `a]` y', ':overlay[x [ `a]` y]{req=R}']
     ]) {
       const root = repo(Object.fromEntries([
         ['metafore/books/b/a.md', page('Text :mf-insert{req=R id=1} end.')],
@@ -232,20 +240,24 @@ plan ends there.
     assert.ok(o.pages.get('b/a.md').includes('Text [x](y) end.'))
   })
 
-  test('a link around raw HTML that holds a bracket keeps its destination in the marked view', () => {
-    const slot = '[ x <span title="]"> y](<http://y/]>)'
-    const root = repo(Object.fromEntries([
-      ['metafore/books/b/a.md', page('Text :mf-insert{req=R id=1} end.')],
-      request('R', { 1: slot })
-    ]))
-    const o = overlay(root, ['R'])
+  test('a link around raw HTML or a code span that holds a bracket keeps its destination in the marked view', () => {
     const urls = (text) => {
       const found = []
       walk(parsePage(text), (n) => { if (n.type === 'link') found.push(n.url) })
       return found
     }
-    assert.deepEqual(urls(o.marked.get('b/a.md')), ['http://y/]'])
-    assert.deepEqual(urls(o.pages.get('b/a.md')), ['http://y/]'])
+    for (const [slot, want] of [
+      ['[ x <span title="]"> y](<http://y/]>)', ['http://y/]']],
+      ['[`<b x="]">`](u)', ['u']]
+    ]) {
+      const root = repo(Object.fromEntries([
+        ['metafore/books/b/a.md', page('Text :mf-insert{req=R id=1} end.')],
+        request('R', { 1: slot })
+      ]))
+      const o = overlay(root, ['R'])
+      assert.deepEqual(urls(o.marked.get('b/a.md')), want, slot)
+      assert.deepEqual(urls(o.pages.get('b/a.md')), want, slot)
+    }
   })
 
   test('the text in a later request\'s line keeps its brackets inside an earlier one\'s', () => {

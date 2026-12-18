@@ -129,6 +129,27 @@ test('a signal while it unpacks leaves no half executable', { skip, timeout: 30_
   assert.deepEqual(readdirSync(join(base, key)), ['bookbuild'])
 })
 
+test('a signal to it alone while mktemp runs leaves no file behind', { skip, timeout: 30_000 }, async (t) => {
+  const { tmp, dir, base, env } = plugin(t)
+  // A mktemp that makes the file, then takes a while: the launcher has
+  // its traps set before it, so it removes the file once mktemp is done.
+  const mktemp = execFileSync('sh', ['-c', 'command -v mktemp'], { encoding: 'utf8' }).trim()
+  mkdirSync(join(tmp, 'slow'))
+  writeFileSync(join(tmp, 'slow', 'mktemp'), `#!/bin/sh\n${mktemp} "$@" && sleep 2\n`)
+  chmodSync(join(tmp, 'slow', 'mktemp'), 0o755)
+  const child = spawn(join(dir, 'bin', 'protophor'), [], { env: { ...env, PATH: `${join(tmp, 'slow')}:${env.PATH}` } })
+  const made = () => existsSync(base) && readdirSync(base).some((k) => readdirSync(join(base, k)).some((f) => f.startsWith(`${NAME}.`)))
+  for (const end = Date.now() + 10_000; !made();) {
+    assert.ok(Date.now() < end, 'no file from mktemp in the cache')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  child.kill('SIGTERM')
+  const [code] = await once(child, 'exit')
+  assert.equal(code, 143)
+  const [key] = readdirSync(base)
+  assert.deepEqual(readdirSync(join(base, key)), ['bookbuild'])
+})
+
 test('with no folder to unpack into, it says so and exits 2', { skip }, (t) => {
   const { tmp, dir, env } = plugin(t)
   const { HOME, XDG_CACHE_HOME, ...none } = env

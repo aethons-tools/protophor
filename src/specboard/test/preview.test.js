@@ -166,6 +166,7 @@ test('a render a sync ends under is all of the sync before: its source, left, ad
   assert.equal(page.left, null)
   assert.deepEqual(page.anchors, [])
   assert.deepEqual([page.source, page.added], [`${ARCH}/manual.md`, null])
+  assert.equal(page.sources['s:COV-1/1'], 'two')
   // A page COV-1 adds: its own text is in the request's directory.
   const added = await holding('architecture/drawn.md')
   assert.equal(added.title, 'Drawn')

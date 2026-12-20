@@ -127,8 +127,10 @@ and its text in a line in an `<ins>` with the request as its title.
 In the marked text, a bracket or backslash in a request's text in a line that would end the mark early
 is written as a character reference, `&#91;`, `&#93;` or `&#92;`, which the text applied turns back.
 A code span, an autolink or a CDATA section that holds such a bracket stays outside the mark instead,
-as it would show the reference as written, and so does the whole link or image it is in:
-in `` x [`a]`](u) y ``, all of `` [`a]`](u) `` stays outside.
+as it would show the reference as written, and then so does any other that holds a bracket,
+and the whole link or image each is in:
+in `` use `[a]` and `b]` here ``, `` `[a]` `` stays outside too,
+and in `` x [`a]`](u) y ``, all of `` [`a]`](u) `` stays outside.
 The text applied turns back a reference that the request's text holds as written too, which is a limit:
 the text `&#91;x&#93;(y)` shows as `[x](y)` in the marked view, but is a link on the page applied.
 Write `\[x\](y)` instead.
